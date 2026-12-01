@@ -1,0 +1,2 @@
+# 补丁文件必须 LF：CRLF 会让 git apply 失败（与 pi-desktop 同一纪律）
+*.patch text eol=lf
