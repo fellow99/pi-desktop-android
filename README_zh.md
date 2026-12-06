@@ -15,7 +15,7 @@
 | --- | --- |
 | 版别 | **Android Edition**（`pi-desktop-android`） |
 | 应用显示名 / 应用 ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid`（2026-10-24 定稿；显示名与 `pi-desktop` / `…Ark` 品牌口径一致，仅包名带 Android） |
-| 版本 / versionCode | **`0.21.0` / `2100`**（本轮完成 debug 501,637,937 B / release 491,303,275 B APK 构建，载荷 `pi-web 0.21.0` / `next 16.4.6` / `pi 1.8.0`；**本轮无 Android 设备接入（`adb devices` 为空），未装机、未做真机复验** —— v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
+| 版本 / versionCode | **`0.21.0` / `2100`**（本轮完成 debug 501,637,937 B / release 491,303,275 B APK 构建，载荷 `pi-web 0.21.0` / `next 16.4.6` / `pi 1.8.0`；**本轮已接入 Android 真机（`adb devices` 有一台设备），安装与真机复验待执行** —— v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
 | 上游基线 | `pi` **v1.8.0** + `pi-web` **v0.21.0**（`patches/v0.21.0/` 下 6 条幂等可反向补丁） |
 | 后端 | `io.github.fellow99:node-bridge` **0.2.0**（JNI 直调宿主桥）+ **投放制** aosp-node-runtime 引擎 `libnode.so` **v26.13.0**（`--with-intl=small-icu`，见下方「引擎说明」），进程内 `dlopen` + `node::Start` |
 | 前端 | 系统 WebView 加载 `http://127.0.0.1:<随机端口>/`（同源 HTTP + SSE；loopback 即安全上下文） |
