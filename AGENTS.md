@@ -15,7 +15,7 @@ Kotlin 宿主用**系统 WebView** 加载本进程内 Node 跑起的 `pi-web` �
 
 - 显示名 / application ID：`Pi Desktop` / `top.fellow99.pi.PiDesktopAndroid`
 - ABI：**`arm64-v8a` only**；minSdk / targetSdk / compileSdk = **24 / 36 / 36**
-- 版本：`0.21.0` / `versionCode` `2100`（tag `v0.21.0` 触发 GitHub Actions 构建**签名 APK 并发布 Release**；本轮已出 debug 501,637,937 B / release 491,303,275 B APK，设备复验待进行）
+- 版本：`0.21.0` / `versionCode` `2100`（tag `v0.21.0` 触发 GitHub Actions 构建**签名 APK 并发布 Release**；本轮已在真机装机并完成基本功能验证：DeepSeek API Key、沙箱工作区、文本对话、图片分析对话、工具链 write + bash + node v26.13.0 + git 2.56.0）
 - 上游基线：`pi` **v1.8.0** + `pi-web` **v0.21.0**
 
 > **引擎说明**：Maven `node-runtime:24.2.0` 为 `--with-intl=none`（无 Intl，Next 16 编译产物会解析失败）；
