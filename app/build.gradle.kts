@@ -24,8 +24,8 @@ android {
         applicationId = "top.fellow99.pi.PiDesktopAndroid"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 2000
-        versionName = "0.20.0"
+        versionCode = 2100
+        versionName = "0.21.0"
         // 引擎矩阵：libnode.so 只出 arm64-v8a（runtime.lock.json#matrix，规划 §12）
         ndk {
             abiFilters += listOf("arm64-v8a")

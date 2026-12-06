@@ -1,8 +1,29 @@
 # patches/ — 上游补丁集
 
-> 当前上游基线：`pi-web` tag **`v0.20.0`**（commit `ef517d7c`）。
+> 当前上游基线：`pi-web` tag **`v0.21.0`**（commit `0b010e2d`）。
 
-## 0.0 v0.20.0 rebase 记录（2026-12-01）
+## 0.0 v0.21.0 rebase 记录（2026-12-06）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.21.0`**（`0b010e2df52dfedc249a9b573190c46cd7048efb`，annotated tag `e483da43b795eed115a893e000662cf791de14c3`，`Release v0.21.0`）· `pi` tag **`v1.8.0`**（`867444aa64f64a5dd69efe74a620530fa5fd37ea`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-021 v0.21.0`；逐条 `git apply --reject`（冲突条目手工重放）→ `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.21.0/<同名>.patch`；**未经 PowerShell 重定向**，全目录 **UTF-8 / LF** |
+| 上游变更（v0.20.0→v0.21.0） | 373 文件，+28978/−13403 |
+| 冲突与处置 | 本仓 **2 条**（`0003`、`0005`）上下文漂移；四端合计 6/16 条需手工重放 |
+| 验证 | ① pristine v0.21.0 上按文件名排序**依次** `git apply --check` + `git apply` 全绿（6/6）；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空；③ i18n 键集校验：`Object.keys(enMessages)` ⊆ `en` / `zh-CN` / `zh-TW` / `ko` 各语言包键集 |
+
+### 本轮变更
+
+| 补丁 | 变更 |
+|---|---|
+| `0001-terminal-capability-unsupported` | 无冲突，重生成（`app/api/terminal/route.ts` 上游零改动；`lib/terminal-capability.ts` 的 Android PTY 分支不变） |
+| `0002-cwd-sandbox-root-from-android-roots` | 无冲突，重生成（`app/api/cwd/browse/route.ts`、`lib/directory-browser.ts` 上游零改动） |
+| `0003-cwd-adb-path-alias-normalize` | **上下文漂移，手工重放**：上游 0.21.0 把 `app/api/agent/new/route.ts` / `app/api/cwd/validate/route.ts` 的错误构造改用 `refusal` / `httpErrorStatus` / `cwdMissingBody`，致本补丁 hunk 拒绝。处置：重放本补丁的 `normalizeAndroidSandboxPath` 归一化，并**保留上游 `cwdMissingBody` 的 missing-cwd 语义**（ENOENT/ENOTDIR 仍返回 `cwdMissingBody`，叠加本补丁的 `hint`） |
+| `0004-session-export-runtime-identity-guard` | 无冲突，重生成（`app/api/sessions/[id]/export/route.ts` 上游零改动） |
+| `0005-directory-picker` | **上下文漂移，三方合并重放**（与 ark `0005` 同源）：保留本补丁「主目录 Tab + 无自由路径输入 + 权限归因」，**采纳上游 `motion-open-*` / `var(--danger)`**，并**保留上游 `browseRef` 乱序响应守卫**；`lib/i18n/messages/{en,ko}.ts` 补入本补丁新增的 6 个 `directoryPicker.*` 键 |
+| `0008-system-back` | 无冲突，重生成。上游重构 `components/AppShell.tsx`，本补丁 `pi-popstate` 监听 hunk 上下文完整 |
+
+## 0.0b v0.20.0 rebase 记录（2026-12-01）
 
 | 项 | 内容 |
 |---|---|
@@ -23,7 +44,7 @@
 | `0005-directory-picker` | 无冲突，重生成。`components/DirectoryPicker.tsx`、`app/api/cwd/browse/route.ts`、`app/api/host/perm/route.ts`（本补丁新建）、`lib/directory-browser.ts` 上游零改动；`lib/i18n/messages/*.ts` 上游新增键与本补丁键无重叠 |
 | `0008-system-back` | 无冲突，仅 hunk 行号随上游更新（`@ -507` → `@ -511`）。上游给 `components/AppShell.tsx` **新增** `handleFileEntryMoved` / `handleFileEntryDeleted` 回调，未触碰 `popstate` / 面板开合逻辑，语义不变 |
 
-## 0.0b v0.19.0 rebase 记录（2026-11-27）
+## 0.0c v0.19.0 rebase 记录（2026-11-27）
 
 | 项 | 内容 |
 |---|---|
@@ -44,7 +65,7 @@
 | `0005-directory-picker` | **1 处上下文冲突**：同 Ark，上游 `createDirectory` 改用 `readJsonOrThrow` + 两处 `errorMessage(cause)`。处置：`--exclude=components/DirectoryPicker.tsx` 应用其余文件后在 v0.19.0 上重放该文件（上游 5 处改动逐一采纳：2 条 import + `createDirectory` + 2 处 `errorMessage(cause)`；`loadDirectories` 保留 `BrowseError`）。补丁 44093 B |
 | `0008-system-back` | 无冲突，（**重生成**：hunk 内容逐字不变，`index` 哈希与 hunk 行号随上游重排） |
 
-## 0.0c v0.18.0 rebase 记录（2026-11-22）
+## 0.0d v0.18.0 rebase 记录（2026-11-22）
 
 | 项 | 内容 |
 |---|---|
