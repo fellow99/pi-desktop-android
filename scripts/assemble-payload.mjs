@@ -39,7 +39,15 @@ const ASSETS_PAYLOAD_DIR = path.join(PROJECT_ROOT, 'app', 'src', 'main', 'assets
 const DEFAULT_TAR = path.join(ASSETS_PAYLOAD_DIR, 'pi-web.tar.gz');
 const DEFAULT_VERSION = path.join(ASSETS_PAYLOAD_DIR, 'pi-web.version');
 const APP_PAYLOAD_DIR = path.join(PROJECT_ROOT, 'payload');
-const APP_PAYLOAD_ENTRIES = ['pi-web-launch.js', 'env.js', 'extensions', 'skills', 'config', 'jitless'];
+/**
+ * 插件宿主（014-plugin-platform）：`payload/plugin-host.js` 是本工程的启动器，宿主实现来自
+ * `../pi-desktop/packages/plugin-host`（同一份 npm 包，四端共用）。包未构建时**不阻断组装**，
+ * 只提示插件平台在本载荷中不可用 —— 载荷的其余部分与会话功能不依赖它。
+ */
+const PLUGIN_HOST_PACKAGE = path.join(PROJECT_ROOT, '..', 'pi-desktop', 'packages', 'plugin-host');
+const PLUGIN_HOST_STAGE = 'plugin-host';
+
+const APP_PAYLOAD_ENTRIES = ['pi-web-launch.js', 'plugin-host.js', 'env.js', 'extensions', 'skills', 'config', 'jitless'];
 const TAR_ROOT = 'pi-web';
 
 /** 载荷里必须出现的补丁标记（编译产物是 webpack 产物；源码补丁必须重编才生效）。 */
@@ -517,6 +525,34 @@ async function assertArchiveReadable(tarPath) {
   return counters;
 }
 
+
+/**
+ * 收集宿主的投放清单：`<payload>/plugin-host/**` ← `pi-desktop/packages/plugin-host/{dist,package.json}`。
+ * 缺包返回 `{ok:false, reason}`，由调用方降级并留痕（不抛）。
+ */
+function collectPluginHostStage() {
+  if (!fs.existsSync(PLUGIN_HOST_PACKAGE)) {
+    return { ok: false, reason: `${PLUGIN_HOST_PACKAGE} 不存在` };
+  }
+  const dist = path.join(PLUGIN_HOST_PACKAGE, 'dist');
+  const manifest = path.join(PLUGIN_HOST_PACKAGE, 'package.json');
+  if (!fs.existsSync(dist) || !fs.existsSync(manifest)) {
+    return { ok: false, reason: 'dist/ 或 package.json 缺失（未构建）' };
+  }
+  const files = [];
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(dir)) {
+      const abs = path.join(dir, name);
+      const stat = fs.statSync(abs);
+      if (stat.isDirectory()) walk(abs);
+      else files.push({ rel: path.join(PLUGIN_HOST_STAGE, path.relative(dist, abs)).split(path.sep).join('/'), abs, bytes: stat.size });
+    }
+  };
+  walk(dist);
+  files.push({ rel: `${PLUGIN_HOST_STAGE}/package.json`, abs: manifest, bytes: fs.statSync(manifest).size });
+  return { ok: true, root: PLUGIN_HOST_PACKAGE, files };
+}
+
 async function sha256File(filePath) {
   const hash = createHash('sha256');
   await new Promise((resolve, reject) => {
@@ -574,6 +610,24 @@ async function main() {
     console.log(`  暂存 ${crop.copiedFiles} 文件；裁掉 ${crop.croppedFiles} 文件（规则命中：${[...crop.counts.entries()].map(([k, v]) => `${k}=${v}`).join(', ')}）`);
 
     // ⑤ 壳资产
+    /*
+     * 插件宿主（014-plugin-platform）：`payload/plugin-host.js` 是启动器（随壳资产投放），宿主实现
+     * 来自 `../pi-desktop/packages/plugin-host`（四端同一份 npm 包）。包未构建不阻断组装，
+     * 但插件平台在本载荷中不可用 —— 必须留痕，否则「静默降级」会被误读成「已实现」。
+     */
+    {
+      const hostStage = collectPluginHostStage();
+      if (hostStage.ok) {
+        for (const file of hostStage.files) {
+          const target = path.join(stageRoot, file.rel);
+          await fsp.mkdir(path.dirname(target), { recursive: true });
+          await fsp.copyFile(file.abs, target);
+        }
+        console.log(`插件宿主    : ${hostStage.files.length} 个文件 ← ${hostStage.root}`);
+      } else {
+        console.log(`插件宿主    : ⚠ 未投放（${hostStage.reason}）⇒ 插件平台在本载荷中不可用；先跑 pi-desktop/packages/plugin-host: npm run build`);
+      }
+    }
     for (const entry of APP_PAYLOAD_ENTRIES) {
       const from = path.join(APP_PAYLOAD_DIR, entry);
       if (!fs.existsSync(from)) throw new AssembleError(`壳资产缺失：${from}`);

@@ -78,6 +78,7 @@ const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const pluginHost = require('./plugin-host.js');
 const { pathToFileURL } = require('node:url');
 
 const envContract = require('./env.js');
@@ -444,6 +445,7 @@ async function waitForReady(hostname, port) {
  * 写就绪 marker：ArkTS 侧据此拿到**真实端口**（不在 ArkTS 侧硬编码端口）。
  * 内容刻意用扁平 JSON（键固定），解析失败=失败（不猜）。
  */
+
 function writeReadyMarker(port, hostname, payloadRoot) {
   const markerPath = path.join(homeDir(), 'payload', READY_MARKER_NAME);
   const record = {
@@ -495,6 +497,12 @@ function registerShutdownHook(payloadRoot) {
       if (typeof host.handle === 'function') {
         // 未来 bridge 版本若提供 Node 侧钩子，这里自动恢复优雅关停
         host.handle('shutdown', async () => {
+          // 014：插件先行（`host.onShutdown` 注册的清理），再关服务器；失败不阻断关停。
+          try {
+            await pluginHost.stopPluginHost();
+          } catch (err) {
+            logWarn(`[plugin-host] 停止宿主失败（继续关停）：${describeError(err)}`);
+          }
           await closeServer('host-bridge');
         });
         log(`已向宿主桥注册 shutdown 钩子（${candidate}）`);
@@ -1508,7 +1516,18 @@ async function main() {
   closer = await startNextInProcess(payloadRoot, hostname, port);
   await waitForReady(hostname, port);
   readyPort = port;
+
+  // 014：插件宿主在服务就绪后启动（插件要回调同进程的 /api/platform-plugins/*）。
+  // 失败只记日志：插件平台不可用不得影响会话与 UI。
+  await pluginHost.startPluginHost({
+    payloadRoot,
+    url: `http://${hostname}:${port}/`,
+    log,
+  });
+  // 顺序要紧：宿主必须先就绪，再写 ready marker —— ArkTS/Kotlin 侧一看到 marker 就 loadUrl，
+  // 页面挂载时立刻抓 `/api/platform-plugins`，晚注册会让首屏永远没有插件槽。
   writeReadyMarker(port, hostname, payloadRoot);
+
 
   log(`本进程已就绪：http://${hostname}:${port}/（同源 HTTP + SSE；ArkWeb 侧 loadUrl 目标）`);
   log(`日志读回：ArkTS 诊断面板用 Logger.tail(logPath)，或 hdc fport 后 curl /log（node.log ↔ app.log 双通道）`);
