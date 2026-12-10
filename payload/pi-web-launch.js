@@ -508,6 +508,23 @@ function registerShutdownHook(payloadRoot) {
         log(`已向宿主桥注册 shutdown 钩子（${candidate}）`);
       } else {
         log('优雅关停：bridge 0.2.0 的 host.js 无 handle() ⇒ server 生命周期随进程退出（硬约束 ⑥，如实登记）');
+        /*
+         * 014：bridge 没有 `handle()`，插件的关停钩子就没有人调 —— 用进程信号兜一层，
+         * 至少让 `host.onShutdown`（socket、定时器、isolated 子进程）在退出时跑到。
+         * 这不是优雅关停，只是「不让插件清理静默丢失」，与上面的如实登记不矛盾。
+         */
+        for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
+          process.once(signal, () => {
+            void pluginHost.stopPluginHost().finally(() => {
+              process.exit(0);
+            });
+          });
+        }
+        process.once('exit', () => {
+          // exit 里不能 await；stopPluginHost 的同步部分（清理全局表）已由它自己完成。
+          void pluginHost.stopPluginHost();
+        });
+        log('[plugin-host] 插件宿主关停已挂在进程信号与 exit 上（bridge 无 handle 钩子）');
       }
       try {
         const ping = typeof host.ping === 'function' ? host.ping() : { ok: false, reason: 'no ping()' };

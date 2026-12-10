@@ -1143,7 +1143,7 @@ index 00000000..a8d9bfc0
 +})();
 +</script></body></html>`;
 diff --git a/components/SettingsPanel.tsx b/components/SettingsPanel.tsx
-index 717a02f3..136faecb 100644
+index 717a02f3..478daf98 100644
 --- a/components/SettingsPanel.tsx
 +++ b/components/SettingsPanel.tsx
 @@ -1,6 +1,6 @@
@@ -1221,14 +1221,18 @@ index 717a02f3..136faecb 100644
    // Bubble phase, unless something nearer handled the key. The trust dialog,
    // which opens above Settings, takes Escape in the capture phase and stops it,
    // so one Escape closes that dialog and leaves Settings open.
-@@ -937,6 +969,11 @@ export function SettingsPanel({
+@@ -937,6 +969,15 @@ export function SettingsPanel({
            {cwd && sectionHost("plugins", <PluginsConfig embedded key={cwd} cwd={cwd} sessionId={sessionId} trust={projectTrust} onClose={onClose} onReloaded={onSessionReloaded} />)}
            {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
            {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}
 +          {/* Platform plugin sections (requirement 014): declared fields, pi-web's own controls. */}
 +          {pluginSections.map((pluginSection) => sectionHost(
 +            pluginSection.id,
-+            <PluginSettingsSection key={pluginSection.id} section={pluginSection} />,
++            <PluginSettingsSection
++              key={pluginSection.id}
++              section={pluginSection}
++              onDirtyChange={(dirty) => reportDirty(pluginSection.id, dirty)}
++            />,
 +          ))}
            </ConfigDetailNavigationContext.Provider>
          </main>
@@ -1413,10 +1417,10 @@ index 00000000..828b8200
 +}
 diff --git a/lib/plugin-registry.ts b/lib/plugin-registry.ts
 new file mode 100644
-index 00000000..b6a0bbb1
+index 00000000..9d454210
 --- /dev/null
 +++ b/lib/plugin-registry.ts
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,227 @@
 +/**
 + * Pi Desktop plugin registry (plugin-platform, requirement 014).
 + *
@@ -1505,7 +1509,7 @@ index 00000000..b6a0bbb1
 +  }
 +}
 +
-+function apply(next: readonly PluginListItem[]): void {
++function apply(next: readonly PluginListItem[], options?: { loaded?: boolean }): void {
 +  items = next;
 +  panelTabs = next
 +    .filter((item) => item.enabled && item.slots.includes("panel") && !closedTabs.has(item.id))
@@ -1523,7 +1527,9 @@ index 00000000..b6a0bbb1
 +      label: item.settings?.title ?? item.name,
 +      schema: item.settings as PluginSettingsSchema,
 +    }));
-+  loaded = true;
++  // A give-up (the shell host never registered) leaves `loaded` false so the next subscriber
++  // tries again; only a real answer — even an empty plugin list — is final.
++  if (options?.loaded !== false) loaded = true;
 +  changed();
 +}
 +
@@ -1568,7 +1574,9 @@ index 00000000..b6a0bbb1
 +          }, RETRY_DELAY_MS);
 +          return;
 +        }
-+        apply([]);
++        // Gave up waiting for the shell's host: show nothing, and stay "not loaded" so a later
++        // subscribe retries instead of being stuck on an empty list for the life of the page.
++        apply([], { loaded: false });
 +        return;
 +      }
 +      retries = 0;
