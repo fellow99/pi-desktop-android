@@ -472,10 +472,10 @@ index 41685f51..2b5c6546 100644
                key={activeAgentTab.sessionId}
 diff --git a/components/PluginSettingsSection.tsx b/components/PluginSettingsSection.tsx
 new file mode 100644
-index 00000000..065dd479
+index 00000000..23f04004
 --- /dev/null
 +++ b/components/PluginSettingsSection.tsx
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,260 @@
 +"use client";
 +
 +import { useCallback, useEffect, useRef, useState } from "react";
@@ -638,89 +638,101 @@ index 00000000..065dd479
 +  };
 +
 +  return (
-+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-+      {loading && <p className="config-description">{t("plugins.loading")}</p>}
-+      {fields.map((field) => {
-+        if (field.type === "boolean") {
-+          return (
-+            <ConfigField key={field.key} label={field.label}>
-+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-+                <ConfigSwitch
-+                  checked={draft[field.key] === true}
-+                  disabled={saving || loading}
-+                  label={field.label}
-+                  onChange={(checked) => update(field.key, checked)}
-+                />
++    // 与「常规」分区同一套骨架：`settings-general` 给内边距、可读列宽与自身滚动，
++    // `settings-general-section` 给分组间距，`settings-general-heading` 给小标题。
++    <div className="settings-general">
++      <section className="settings-general-section">
++        <h3 className="settings-general-heading">{section.schema.title}</h3>
++        {loading && <p className="settings-general-description">{t("plugins.loading")}</p>}
++        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
++          {fields.map((field) => {
++            // 布尔项按「常规」的开关行：标签在左、开关在右（`settings-chat-switch-option`），
++            // 与 HttpProxyForm 等既有表单同一套排版。
++            if (field.type === "boolean") {
++              return (
++                <div key={field.key} className="settings-chat-options">
++                  <div className="settings-chat-option settings-chat-switch-option">
++                    <div>
++                      <h3 className="settings-general-heading" style={{ margin: 0 }}>{field.label}</h3>
++                      {field.description !== undefined && (
++                        <p className="settings-general-description" style={{ margin: "2px 0 0" }}>{field.description}</p>
++                      )}
++                    </div>
++                    <ConfigSwitch
++                      checked={draft[field.key] === true}
++                      disabled={saving || loading}
++                      label={field.label}
++                      onChange={(checked) => update(field.key, checked)}
++                    />
++                  </div>
++                </div>
++              );
++            }
++            if (field.type === "select") {
++              const options = field.options ?? [];
++              return (
++                <ConfigField key={field.key} label={field.label}>
++                  <select
++                    className="config-add-source-input"
++                    value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
++                    disabled={saving || loading}
++                    aria-label={field.label}
++                    onChange={(event) => update(field.key, event.target.value)}
++                  >
++                    {options.map((option) => (
++                      <option key={option.value} value={option.value}>{option.label}</option>
++                    ))}
++                  </select>
++                </ConfigField>
++              );
++            }
++            const isPassword = field.type === "password";
++            const stored = (() => {
++              const mask = masked[field.key];
++              return mask !== null && typeof mask === "object" && (mask as { hasValue?: unknown }).hasValue === true;
++            })();
++            const shown = revealed[field.key] === true;
++            return (
++              <ConfigField key={field.key} label={field.label}>
++                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
++                  <input
++                    className="config-add-source-input"
++                    type={isPassword && !shown ? "password" : field.type === "number" ? "number" : "text"}
++                    value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
++                    placeholder={isPassword && stored ? t("plugins.secretSet") : field.placeholder ?? ""}
++                    disabled={saving || loading}
++                    aria-label={field.label}
++                    autoComplete="off"
++                    autoCapitalize="off"
++                    spellCheck={false}
++                    onChange={(event) => update(field.key, event.target.value)}
++                  />
++                  {isPassword && (
++                    <ConfigButton
++                      variant="ghost"
++                      size="small"
++                      disabled={saving || loading}
++                      onClick={() => setRevealed((prev) => ({ ...prev, [field.key]: !shown }))}
++                    >
++                      {shown ? t("plugins.hide") : t("plugins.show")}
++                    </ConfigButton>
++                  )}
++                </div>
 +                {field.description !== undefined && (
-+                  <span className="config-description">{field.description}</span>
++                  <span className="settings-general-description">{field.description}</span>
 +                )}
-+              </div>
-+            </ConfigField>
-+          );
-+        }
-+        if (field.type === "select") {
-+          const options = field.options ?? [];
-+          return (
-+            <ConfigField key={field.key} label={field.label}>
-+              <select
-+                className="config-add-source-input"
-+                value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
-+                disabled={saving || loading}
-+                aria-label={field.label}
-+                onChange={(event) => update(field.key, event.target.value)}
-+              >
-+                {options.map((option) => (
-+                  <option key={option.value} value={option.value}>{option.label}</option>
-+                ))}
-+              </select>
-+            </ConfigField>
-+          );
-+        }
-+        const isPassword = field.type === "password";
-+        const stored = (() => {
-+          const mask = masked[field.key];
-+          return mask !== null && typeof mask === "object" && (mask as { hasValue?: unknown }).hasValue === true;
-+        })();
-+        const shown = revealed[field.key] === true;
-+        return (
-+          <ConfigField key={field.key} label={field.label}>
-+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-+              <input
-+                className="config-add-source-input"
-+                type={isPassword && !shown ? "password" : field.type === "number" ? "number" : "text"}
-+                value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
-+                placeholder={isPassword && stored ? t("plugins.secretSet") : field.placeholder ?? ""}
-+                disabled={saving || loading}
-+                aria-label={field.label}
-+                autoComplete="off"
-+                autoCapitalize="off"
-+                spellCheck={false}
-+                onChange={(event) => update(field.key, event.target.value)}
-+              />
-+              {isPassword && (
-+                <ConfigButton
-+                  variant="ghost"
-+                  size="small"
-+                  disabled={saving || loading}
-+                  onClick={() => setRevealed((prev) => ({ ...prev, [field.key]: !shown }))}
-+                >
-+                  {shown ? t("plugins.hide") : t("plugins.show")}
-+                </ConfigButton>
-+              )}
-+            </div>
-+            {field.description !== undefined && (
-+              <span className="config-description">{field.description}</span>
-+            )}
-+          </ConfigField>
-+        );
-+      })}
-+      {error !== null && <p role="alert" className="config-error">{error}</p>}
-+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-+        <ConfigButton variant="primary" disabled={saving || loading} onClick={() => void apply()}>
-+          {saving ? t("plugins.applying") : t("plugins.apply")}
-+        </ConfigButton>
-+        {saved && <span className="config-description">{t("plugins.applied")}</span>}
-+      </div>
++              </ConfigField>
++            );
++          })}
++          {error !== null && <p role="alert" className="settings-general-error">{error}</p>}
++          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
++            <ConfigButton variant="primary" disabled={saving || loading} onClick={() => void apply()}>
++              {saving ? t("plugins.applying") : t("plugins.apply")}
++            </ConfigButton>
++            {saved && <span className="settings-general-description" style={{ margin: 0 }}>{t("plugins.applied")}</span>}
++          </div>
++        </div>
++      </section>
 +    </div>
 +  );
 +}
