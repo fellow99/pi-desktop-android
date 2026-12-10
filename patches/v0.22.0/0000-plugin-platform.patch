@@ -1,0 +1,1707 @@
+diff --git a/app/api/platform-plugins/[id]/config/route.ts b/app/api/platform-plugins/[id]/config/route.ts
+new file mode 100644
+index 00000000..5b37f1bf
+--- /dev/null
++++ b/app/api/platform-plugins/[id]/config/route.ts
+@@ -0,0 +1,53 @@
++import { NextResponse } from "next/server";
++import { getPluginHost, isPluginId, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// GET /api/platform-plugins/<id>/config   the settings values the dialog shows
++// PUT /api/platform-plugins/<id>/config   { values } -> save
++//
++// A password field never leaves the shell: the GET reports `{ hasValue: true }` for it, and the
++// settings dialog shows a placeholder instead of a value. Writes go through the host's single
++// serialized writer, which validates each value against the field's declared type.
++export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  const { id } = await context.params;
++  if (!isPluginId(id)) return NextResponse.json({ error: "invalid_plugin_id" }, { status: 400 });
++  try {
++    const [values, masked] = await Promise.all([host.config.get(id), host.config.masked(id)]);
++    return NextResponse.json(
++      { values, masked },
++      { headers: { "Cache-Control": "no-store" } },
++    );
++  } catch (error) {
++    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
++  }
++}
++
++export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  const { id } = await context.params;
++  if (!isPluginId(id)) return NextResponse.json({ error: "invalid_plugin_id" }, { status: 400 });
++
++  let payload: unknown;
++  try {
++    payload = await request.json();
++  } catch {
++    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
++  }
++  const values = payload !== null && typeof payload === "object"
++    ? (payload as { values?: unknown }).values
++    : undefined;
++  if (values === null || typeof values !== "object" || Array.isArray(values)) {
++    return NextResponse.json({ error: "invalid_values" }, { status: 400 });
++  }
++  try {
++    await host.config.set(id, values as Record<string, unknown>);
++    return NextResponse.json({ ok: true });
++  } catch (error) {
++    // A validation failure is the person's typo, not a server fault.
++    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
++  }
++}
+diff --git a/app/api/platform-plugins/[id]/invoke/route.ts b/app/api/platform-plugins/[id]/invoke/route.ts
+new file mode 100644
+index 00000000..d88d0b6c
+--- /dev/null
++++ b/app/api/platform-plugins/[id]/invoke/route.ts
+@@ -0,0 +1,37 @@
++import { NextResponse } from "next/server";
++import { getPluginHost, isPluginId, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// POST /api/platform-plugins/<id>/invoke   { method, params } -> { result } | { error }
++//
++// The page's sandboxed panel calls this through its frame's bridge; the settings dialog does not
++// need it. The host answers in-process, so this is a function call, not a socket: the shell's
++// plugin host lives in the same process as this server.
++export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  const { id } = await context.params;
++  if (!isPluginId(id)) return NextResponse.json({ error: "invalid_plugin_id" }, { status: 400 });
++
++  let payload: unknown;
++  try {
++    payload = await request.json();
++  } catch {
++    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
++  }
++  if (payload === null || typeof payload !== "object") {
++    return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
++  }
++  const { method, params } = payload as { method?: unknown; params?: unknown };
++  if (typeof method !== "string" || method.length === 0 || method.length > 200) {
++    return NextResponse.json({ error: "invalid_method" }, { status: 400 });
++  }
++
++  try {
++    const result = await host.invoke(id, method, params);
++    return NextResponse.json({ result }, { headers: { "Cache-Control": "no-store" } });
++  } catch (error) {
++    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 502 });
++  }
++}
+diff --git a/app/api/platform-plugins/[id]/route.ts b/app/api/platform-plugins/[id]/route.ts
+new file mode 100644
+index 00000000..b7627cdc
+--- /dev/null
++++ b/app/api/platform-plugins/[id]/route.ts
+@@ -0,0 +1,24 @@
++import { NextResponse } from "next/server";
++import { getPluginHost, isPluginId, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// DELETE /api/platform-plugins/<id>?purge=1   remove a plugin
++//
++// Without `purge` the plugin's own folder (config, secrets, data) is kept, so reinstalling the same
++// package brings its settings back. `purge=1` deletes it as well — the only place where a person's
++// saved settings are destroyed, which is why it is opt-in and never implied.
++export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  const { id } = await context.params;
++  if (!isPluginId(id)) return NextResponse.json({ error: "invalid_plugin_id" }, { status: 400 });
++  if (typeof host.uninstall !== "function") return NextResponse.json({ error: "uninstall_unsupported" }, { status: 501 });
++  const purge = new URL(request.url).searchParams.get("purge") === "1";
++  try {
++    await host.uninstall(id, { purge });
++    return NextResponse.json({ ok: true, purge });
++  } catch (error) {
++    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
++  }
++}
+diff --git a/app/api/platform-plugins/[id]/ui/route.ts b/app/api/platform-plugins/[id]/ui/route.ts
+new file mode 100644
+index 00000000..f019f8c6
+--- /dev/null
++++ b/app/api/platform-plugins/[id]/ui/route.ts
+@@ -0,0 +1,56 @@
++import { NextResponse } from "next/server";
++import { stripTypeScriptTypes } from "node:module";
++import { getPluginHost, isPluginId, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// GET /api/platform-plugins/<id>/ui   the plugin's panel module, as the browser runs it
++//
++// The module is one self-contained file inside the plugin's own folder; the host enforces the
++// root, the size (2 MiB) and the extensions, and reports the reason when it refuses. The frame
++// imports it from a blob URL, so its imports do not resolve — the same rule as a web card
++// (ADR 0008) and for the same reason: it has no same-origin access to this server.
++
++/**
++ * Serve a module the frame can `import()` as plain JavaScript.
++ *
++ * The host already restricted the file to `.js/.mjs/.ts/.mts`; stripping is a no-op for JavaScript
++ * and removes type annotations for TypeScript, so one call covers both. Erasable syntax only: an
++ * `enum` or a `namespace` is refused with 422 rather than mistranslated, matching how a web card
++ * module is served (ADR 0008).
++ */
++function toJavaScript(code: string): { ok: true; code: string } | { ok: false; error: string } {
++  try {
++    return { ok: true, code: stripTypeScriptTypes(code, { mode: "strip" }) };
++  } catch (error) {
++    return { ok: false, error: error instanceof Error ? error.message : String(error) };
++  }
++}
++
++export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  const { id } = await context.params;
++  if (!isPluginId(id)) return NextResponse.json({ error: "invalid_plugin_id" }, { status: 400 });
++
++  try {
++    const code = await host.readUiModule(id);
++    // A `.ts`/`.mts` module is served with its types removed, exactly as `/api/files` does for a
++    // preview and as a web card does: the frame imports plain JavaScript from a blob URL, so a
++    // type annotation reaching it would be a SyntaxError. Erasable syntax only — an `enum` or a
++    // `namespace` is refused rather than silently mistranslated.
++    const stripped = toJavaScript(code);
++    if (!stripped.ok) return NextResponse.json({ error: stripped.error }, { status: 422 });
++    return new Response(stripped.code, {
++      headers: {
++        "Content-Type": "text/javascript; charset=utf-8",
++        "Cache-Control": "no-store",
++        "X-Content-Type-Options": "nosniff",
++        // Opened directly, the module is text in a sandbox, never a script of this origin.
++        "Content-Security-Policy": "sandbox; default-src 'none'",
++      },
++    });
++  } catch (error) {
++    return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 404 });
++  }
++}
+diff --git a/app/api/platform-plugins/events/route.ts b/app/api/platform-plugins/events/route.ts
+new file mode 100644
+index 00000000..41fa2771
+--- /dev/null
++++ b/app/api/platform-plugins/events/route.ts
+@@ -0,0 +1,92 @@
++import { getPluginHost, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// GET /api/platform-plugins/events   plugin events as server-sent events
++//
++// One stream per page. Every frame is `{ plugin, channel, data }`; a plugin's panel subscribes
++// through its frame proxy and filters on `channel`. The stream is bounded on the host side: a
++// payload over 64 KiB is reported as `payload_too_large` instead of being sent.
++const HEARTBEAT_MS = 25_000;
++/**
++ * Frames a slow page may fall behind by before this route drops them. An `EventSource` in a hidden
++ * tab still reads, but a paused or throttled one does not; without a bound, a chatty plugin would
++ * grow this process's memory instead of losing frames.
++ */
++const MAX_QUEUED_FRAMES = 256;
++
++export async function GET(request: Request) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++
++  const encoder = new TextEncoder();
++  // Frames written but not yet pulled by the browser (see MAX_QUEUED_FRAMES).
++  let queued = 0;
++  let dropped = 0;
++  let unsubscribe: (() => void) | null = null;
++  let heartbeat: ReturnType<typeof setInterval> | null = null;
++
++  const stream = new ReadableStream<Uint8Array>({
++    start(controller) {
++      const send = (payload: unknown) => {
++        if (queued >= MAX_QUEUED_FRAMES) {
++          dropped += 1;
++          if (dropped === 1) {
++            // One note per overflow, not one per frame: the page hears that it lost events.
++            try {
++              controller.enqueue(encoder.encode("data: {\"dropped\":true}\n\n"));
++            } catch {
++              // Already closed.
++            }
++          }
++          return;
++        }
++        try {
++          queued += 1;
++          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
++        } catch {
++          // The page went away between the event and this write; cleanup follows on abort.
++        }
++      };
++      send({ ready: true });
++      unsubscribe = host.onEvent((event) => send(event));
++      heartbeat = setInterval(() => {
++        try {
++          controller.enqueue(encoder.encode(": ping\n\n"));
++        } catch {
++          // Same as above.
++        }
++      }, HEARTBEAT_MS);
++      request.signal.addEventListener("abort", () => {
++        unsubscribe?.();
++        unsubscribe = null;
++        if (heartbeat) clearInterval(heartbeat);
++        heartbeat = null;
++        try {
++          controller.close();
++        } catch {
++          // Already closed.
++        }
++      });
++    },
++    pull() {
++      // The stream is pulled as the socket drains, so a completed pull means one frame left.
++      queued = Math.max(0, queued - 1);
++    },
++    cancel() {
++      unsubscribe?.();
++      unsubscribe = null;
++      if (heartbeat) clearInterval(heartbeat);
++      heartbeat = null;
++    },
++  });
++
++  return new Response(stream, {
++    headers: {
++      "Content-Type": "text/event-stream; charset=utf-8",
++      "Cache-Control": "no-store, no-transform",
++      Connection: "keep-alive",
++      "X-Accel-Buffering": "no",
++    },
++  });
++}
+diff --git a/app/api/platform-plugins/route.ts b/app/api/platform-plugins/route.ts
+new file mode 100644
+index 00000000..cd796ab0
+--- /dev/null
++++ b/app/api/platform-plugins/route.ts
+@@ -0,0 +1,76 @@
++import { NextResponse } from "next/server";
++import { getPluginHost, isPluginId, pluginHostMissing } from "@/lib/plugin-host-bridge";
++
++export const dynamic = "force-dynamic";
++
++// GET /api/platform-plugins   the installed shell plugin list (requirement 014)
++//
++// Distinct from `/api/plugins`, which manages pi packages for the agent (`pi install`). A
++// platform plugin is a package with a `PiDesktop` manifest marker: the shell runs its Node entry
++// and this page draws its panel tab and settings section.
++//
++// The shell owns the plugin host and publishes it on a versioned global registry. This route only
++// shapes its answer for the page: what each plugin asked for in its manifest, whether it is
++// running, and the settings fields the settings dialog draws. Secrets never appear here; a
++// password field is reported by the config route as `{ hasValue: true }`.
++// POST /api/platform-plugins   { action: "install", source } | { action: "setEnabled", id, enabled }
++//
++// Installing fetches the package with npm/git through the shell's host and then re-reads its
++// manifest; a package without a usable `PiDesktop` marker is refused before anything is written.
++export async function POST(request: Request) {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  let payload: unknown;
++  try {
++    payload = await request.json();
++  } catch {
++    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
++  }
++  if (payload === null || typeof payload !== "object") {
++    return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
++  }
++  const body = payload as { action?: unknown; source?: unknown; id?: unknown; enabled?: unknown };
++
++  if (body.action === "install") {
++    if (typeof host.install !== "function") return NextResponse.json({ error: "install_unsupported" }, { status: 501 });
++    if (typeof body.source !== "string" || body.source.trim().length === 0) {
++      return NextResponse.json({ error: "invalid_source" }, { status: 400 });
++    }
++    try {
++      const installed = await host.install(body.source.trim());
++      return NextResponse.json({ ok: true, installed }, { headers: { "Cache-Control": "no-store" } });
++    } catch (error) {
++      return NextResponse.json({ error: message(error) }, { status: 400 });
++    }
++  }
++
++  if (body.action === "setEnabled") {
++    if (typeof host.setEnabled !== "function") return NextResponse.json({ error: "toggle_unsupported" }, { status: 501 });
++    if (typeof body.id !== "string" || !isPluginId(body.id) || typeof body.enabled !== "boolean") {
++      return NextResponse.json({ error: "invalid_payload" }, { status: 400 });
++    }
++    try {
++      await host.setEnabled(body.id, body.enabled);
++      return NextResponse.json({ ok: true });
++    } catch (error) {
++      return NextResponse.json({ error: message(error) }, { status: 400 });
++    }
++  }
++
++  return NextResponse.json({ error: "unknown_action" }, { status: 400 });
++}
++
++export async function GET() {
++  const host = getPluginHost();
++  if (!host) return pluginHostMissing();
++  try {
++    const plugins = await host.list();
++    return NextResponse.json({ plugins }, { headers: { "Cache-Control": "no-store" } });
++  } catch (error) {
++    return NextResponse.json({ error: message(error) }, { status: 500 });
++  }
++}
++
++function message(error: unknown): string {
++  return error instanceof Error ? error.message : String(error);
++}
+diff --git a/components/AppShell.tsx b/components/AppShell.tsx
+index 9bd10e76..90dc1eca 100644
+--- a/components/AppShell.tsx
++++ b/components/AppShell.tsx
+@@ -13,6 +13,8 @@ import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
+ import { FileViewer } from "./FileViewer";
+ import { TabBar, type Tab } from "./TabBar";
+ import { LongLivedUiTab } from "./LongLivedUiTab";
++import { PluginTab } from "./PluginTab";
++import { closePluginPanelTab, getPluginPanelTabs, pluginIdFromTab, subscribePluginList } from "@/lib/plugin-registry";
+ import { LONG_LIVED_UI_TAB_PREFIX, type LongLivedUiFeed, type LongLivedUiTab as LongLivedUiTabInfo } from "@/lib/long-lived-ui-feed";
+ import { movePanelTab, orderPanelTabs, panelTabAfterClosing } from "@/lib/panel-tab-order";
+ import { isAudioPath, isVideoPath } from "@/lib/file-types";
+@@ -114,6 +116,9 @@ const READ_ONLY_TOOL_NAMES = new Set(PRESET_READ_ONLY);
+ const TOOL_END_REFRESH_MS = 1000;
+ 
+ /** Panel tab id of the last sub-agent tab, or null when there is none. */
++const NO_PLUGIN_PANEL_TABS: ReturnType<typeof getPluginPanelTabs> = [];
++const noPluginPanelTabs = () => NO_PLUGIN_PANEL_TABS;
++
+ const NO_LONG_LIVED_UI_TABS: readonly LongLivedUiTabInfo[] = [];
+ const noLongLivedUiTabs = () => NO_LONG_LIVED_UI_TABS;
+ const subscribeNowhere = () => () => {};
+@@ -614,6 +619,11 @@ export function AppShell() {
+   const [panelTabOrder, setPanelTabOrder] = useState<string[]>([]);
+   // The main chat's long-lived extension UIs, one tab each while they are open (LongLivedUiTab).
+   const [longLivedUiFeed, setLongLivedUiFeed] = useState<LongLivedUiFeed | null>(null);
++  const pluginTabs = useSyncExternalStore(
++    subscribePluginList,
++    getPluginPanelTabs,
++    noPluginPanelTabs,
++  );
+   const longLivedTabs = useSyncExternalStore(
+     longLivedUiFeed?.subscribe ?? subscribeNowhere,
+     longLivedUiFeed?.getTabs ?? noLongLivedUiTabs,
+@@ -644,6 +654,13 @@ export function AppShell() {
+       filePath: tab.label || translate("chat.extensionPanel"),
+       kind: "extension" as const,
+     })),
++    // Platform plugins (requirement 014): one tab per plugin that declared the `panel` slot.
++    ...pluginTabs.map((tab) => ({
++      id: tab.id,
++      label: tab.label,
++      filePath: tab.label,
++      kind: "plugin" as const,
++    })),
+   ], panelTabOrder);
+   // A closed tab leaves the saved order, so reopening it appends it like any new tab.
+   // A key that changes only with the ids, in JSON: a file tab's id holds its path, and a
+@@ -1564,6 +1581,14 @@ export function AppShell() {
+       longLivedUiFeed?.close(tabId.slice(LONG_LIVED_UI_TAB_PREFIX.length));
+       return;
+     }
++    // A platform plugin's panel closes for this page; the plugin keeps running, and a reload
++    // brings the tab back (requirement 014 has no "remember closed" state).
++    const pluginId = pluginIdFromTab(tabId);
++    if (pluginId !== null) {
++      closePluginPanelTab(pluginId);
++      setActiveFileTabId((cur) => (cur === tabId ? panelTabAfterClosing(panelStripIds, [tabId]) : cur));
++      return;
++    }
+     if (terminalTabs.some((tab) => tab.id === tabId)) {
+       setTerminalTabs((tabs) => tabs.map((tab) => tab.id === tabId && !tab.closing ? { ...tab, closing: "close" } : tab));
+       return;
+@@ -1761,6 +1786,8 @@ export function AppShell() {
+   // Subagent work tabs: like files, only the active one is mounted.
+   const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
+   const activeLongLivedTab = longLivedTabs.find((tab) => tab.id === activeFileTabId) ?? null;
++  // A platform plugin's panel is active while its tab is the selected one (requirement 014).
++  const activePluginTab = pluginTabs.find((tab) => tab.id === activeFileTabId) ?? null;
+   const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
+   const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
+ 
+@@ -3153,7 +3180,7 @@ export function AppShell() {
+               </div>
+             );
+           })}
+-          {!activeFileTab?.filePath && !terminalTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab && !activeLongLivedTab && (
++          {!activeFileTab?.filePath && !terminalTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab && !activeLongLivedTab && !activePluginTab && (
+             <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-dim)", fontSize: 12 }}>
+                {translate("files.noneOpen")}
+             </div>
+@@ -3173,6 +3200,15 @@ export function AppShell() {
+           {activeLongLivedTab && longLivedUiFeed && (
+             <LongLivedUiTab key={activeLongLivedTab.id} feed={longLivedUiFeed} requestId={activeLongLivedTab.requestId} />
+           )}
++          {activePluginTab && (
++            <PluginTab
++              key={activePluginTab.id}
++              pluginId={activePluginTab.pluginId}
++              label={activePluginTab.label}
++              active={rightPanelOpen}
++              onCloseRequest={() => handleCloseFileTab(activePluginTab.id)}
++            />
++          )}
+           {activeAgentTab && (
+             <SessionChatPanel
+               key={activeAgentTab.sessionId}
+diff --git a/components/PluginSettingsSection.tsx b/components/PluginSettingsSection.tsx
+new file mode 100644
+index 00000000..23f04004
+--- /dev/null
++++ b/components/PluginSettingsSection.tsx
+@@ -0,0 +1,260 @@
++"use client";
++
++import { useCallback, useEffect, useRef, useState } from "react";
++import { useI18n } from "@/hooks/useI18n";
++import { ConfigButton, ConfigField, ConfigSwitch } from "./SettingsUi";
++import type { PluginField, PluginSettingsSection } from "@/lib/plugin-registry";
++
++/**
++ * A platform plugin's settings section (requirement 014).
++ *
++ * The plugin declares its fields in `package.json#PiDesktop.settings`; this section draws them with
++ * pi-web's own controls, so focus, keyboard handling, the phone layouts, i18n and the theme come
++ * from the dialog rather than from the plugin. A plugin's code never runs in the settings dialog —
++ * that is why this is a declarative form and not a sandboxed frame.
++ *
++ * Values are read from and written to `/api/platform-plugins/<id>/config`. A `password` field is
++ * only ever reported as "set" or "not set": the shell keeps the value and never returns it.
++ */
++
++type Values = Record<string, unknown>;
++type Masked = Record<string, { hasValue?: boolean } | unknown>;
++
++function initialValues(fields: readonly PluginField[], values: Values, masked: Masked): Record<string, string | boolean> {
++  const draft: Record<string, string | boolean> = {};
++  for (const field of fields) {
++    if (field.type === "password") {
++      const mask = masked[field.key];
++      const hasValue = mask !== null && typeof mask === "object" && (mask as { hasValue?: unknown }).hasValue === true;
++      // An empty box means "keep the stored value"; the placeholder says one is stored.
++      draft[field.key] = "";
++      continue;
++    }
++    if (field.type === "boolean") {
++      const value = values[field.key];
++      draft[field.key] = typeof value === "boolean" ? value : field.default === true;
++      continue;
++    }
++    const value = values[field.key];
++    if (typeof value === "string" || typeof value === "number") {
++      draft[field.key] = String(value);
++      continue;
++    }
++    draft[field.key] = field.default === undefined ? "" : String(field.default);
++  }
++  return draft;
++}
++
++function toPayload(fields: readonly PluginField[], draft: Record<string, string | boolean>): Values {
++  const values: Values = {};
++  for (const field of fields) {
++    const raw = draft[field.key];
++    if (field.type === "boolean") {
++      values[field.key] = raw === true;
++      continue;
++    }
++    if (field.type === "password") {
++      // An empty box means "leave the stored secret alone".
++      if (typeof raw === "string" && raw.length > 0) values[field.key] = raw;
++      continue;
++    }
++    if (field.type === "number") {
++      if (typeof raw !== "string" || raw.trim().length === 0) continue;
++      const parsed = Number(raw);
++      // An unparseable number is dropped here; the host would reject the whole save, which reads
++      // as "nothing happened". Keeping it out lets the other fields save.
++      if (Number.isFinite(parsed)) values[field.key] = parsed;
++      continue;
++    }
++    if (typeof raw === "string") values[field.key] = raw;
++  }
++  return values;
++}
++
++export function PluginSettingsSection({ section, onDirtyChange }: { section: PluginSettingsSection; onDirtyChange?: (dirty: boolean) => void }) {
++  const { t } = useI18n();
++  const fields = section.schema.fields;
++  const [draft, setDraft] = useState<Record<string, string | boolean>>(() => {
++    const empty: Values = {};
++    return initialValues(fields, empty, {});
++  });
++  const [masked, setMasked] = useState<Masked>({});
++  const [loading, setLoading] = useState(true);
++  const [saving, setSaving] = useState(false);
++  const [saved, setSaved] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const dirtyRef = useRef(false);
++  const reportDirty = (dirty: boolean) => {
++    if (dirtyRef.current === dirty) return;
++    dirtyRef.current = dirty;
++    onDirtyChange?.(dirty);
++  };
++  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
++
++  const url = `/api/platform-plugins/${encodeURIComponent(section.pluginId)}/config`;
++
++  const load = useCallback(async () => {
++    setLoading(true);
++    setError(null);
++    try {
++      const response = await fetch(url, { cache: "no-store" });
++      const payload: unknown = await response.json().catch(() => null);
++      if (!response.ok) {
++        const reason = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++          ? String((payload as { error: string }).error)
++          : `HTTP ${response.status}`;
++        throw new Error(reason);
++      }
++      const values = payload !== null && typeof payload === "object" && (payload as { values?: unknown }).values !== null
++        && typeof (payload as { values?: unknown }).values === "object"
++        ? (payload as { values: Values }).values
++        : {};
++      const nextMasked = payload !== null && typeof payload === "object" && (payload as { masked?: unknown }).masked !== null
++        && typeof (payload as { masked?: unknown }).masked === "object"
++        ? (payload as { masked: Masked }).masked
++        : {};
++      setMasked(nextMasked);
++      setDraft(initialValues(fields, values, nextMasked));
++      reportDirty(false);
++    } catch (cause) {
++      setError(cause instanceof Error ? cause.message : String(cause));
++    } finally {
++      setLoading(false);
++    }
++  }, [url, fields]);
++
++  useEffect(() => {
++    void load();
++  }, [load]);
++
++  const update = (key: string, value: string | boolean) => {
++    reportDirty(true);
++    setSaved(false);
++    setDraft((prev) => ({ ...prev, [key]: value }));
++  };
++
++  const apply = async () => {
++    setSaving(true);
++    setError(null);
++    try {
++      const response = await fetch(url, {
++        method: "PUT",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ values: toPayload(fields, draft) }),
++      });
++      const payload: unknown = await response.json().catch(() => null);
++      if (!response.ok) {
++        const reason = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++          ? String((payload as { error: string }).error)
++          : `HTTP ${response.status}`;
++        throw new Error(reason);
++      }
++      reportDirty(false);
++      setSaved(true);
++      await load();
++    } catch (cause) {
++      setError(cause instanceof Error ? cause.message : String(cause));
++    } finally {
++      setSaving(false);
++    }
++  };
++
++  return (
++    // 与「常规」分区同一套骨架：`settings-general` 给内边距、可读列宽与自身滚动，
++    // `settings-general-section` 给分组间距，`settings-general-heading` 给小标题。
++    <div className="settings-general">
++      <section className="settings-general-section">
++        <h3 className="settings-general-heading">{section.schema.title}</h3>
++        {loading && <p className="settings-general-description">{t("plugins.loading")}</p>}
++        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
++          {fields.map((field) => {
++            // 布尔项按「常规」的开关行：标签在左、开关在右（`settings-chat-switch-option`），
++            // 与 HttpProxyForm 等既有表单同一套排版。
++            if (field.type === "boolean") {
++              return (
++                <div key={field.key} className="settings-chat-options">
++                  <div className="settings-chat-option settings-chat-switch-option">
++                    <div>
++                      <h3 className="settings-general-heading" style={{ margin: 0 }}>{field.label}</h3>
++                      {field.description !== undefined && (
++                        <p className="settings-general-description" style={{ margin: "2px 0 0" }}>{field.description}</p>
++                      )}
++                    </div>
++                    <ConfigSwitch
++                      checked={draft[field.key] === true}
++                      disabled={saving || loading}
++                      label={field.label}
++                      onChange={(checked) => update(field.key, checked)}
++                    />
++                  </div>
++                </div>
++              );
++            }
++            if (field.type === "select") {
++              const options = field.options ?? [];
++              return (
++                <ConfigField key={field.key} label={field.label}>
++                  <select
++                    className="config-add-source-input"
++                    value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
++                    disabled={saving || loading}
++                    aria-label={field.label}
++                    onChange={(event) => update(field.key, event.target.value)}
++                  >
++                    {options.map((option) => (
++                      <option key={option.value} value={option.value}>{option.label}</option>
++                    ))}
++                  </select>
++                </ConfigField>
++              );
++            }
++            const isPassword = field.type === "password";
++            const stored = (() => {
++              const mask = masked[field.key];
++              return mask !== null && typeof mask === "object" && (mask as { hasValue?: unknown }).hasValue === true;
++            })();
++            const shown = revealed[field.key] === true;
++            return (
++              <ConfigField key={field.key} label={field.label}>
++                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
++                  <input
++                    className="config-add-source-input"
++                    type={isPassword && !shown ? "password" : field.type === "number" ? "number" : "text"}
++                    value={typeof draft[field.key] === "string" ? String(draft[field.key]) : ""}
++                    placeholder={isPassword && stored ? t("plugins.secretSet") : field.placeholder ?? ""}
++                    disabled={saving || loading}
++                    aria-label={field.label}
++                    autoComplete="off"
++                    autoCapitalize="off"
++                    spellCheck={false}
++                    onChange={(event) => update(field.key, event.target.value)}
++                  />
++                  {isPassword && (
++                    <ConfigButton
++                      variant="ghost"
++                      size="small"
++                      disabled={saving || loading}
++                      onClick={() => setRevealed((prev) => ({ ...prev, [field.key]: !shown }))}
++                    >
++                      {shown ? t("plugins.hide") : t("plugins.show")}
++                    </ConfigButton>
++                  )}
++                </div>
++                {field.description !== undefined && (
++                  <span className="settings-general-description">{field.description}</span>
++                )}
++              </ConfigField>
++            );
++          })}
++          {error !== null && <p role="alert" className="settings-general-error">{error}</p>}
++          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
++            <ConfigButton variant="primary" disabled={saving || loading} onClick={() => void apply()}>
++              {saving ? t("plugins.applying") : t("plugins.apply")}
++            </ConfigButton>
++            {saved && <span className="settings-general-description" style={{ margin: 0 }}>{t("plugins.applied")}</span>}
++          </div>
++        </div>
++      </section>
++    </div>
++  );
++}
+diff --git a/components/PluginTab.tsx b/components/PluginTab.tsx
+new file mode 100644
+index 00000000..a8d9bfc0
+--- /dev/null
++++ b/components/PluginTab.tsx
+@@ -0,0 +1,412 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++
++/**
++ * A platform plugin's panel, drawn in the right panel (requirement 014).
++ *
++ * The plugin's module is one self-contained file served by `/api/platform-plugins/<id>/ui`. It runs
++ * in a `sandbox="allow-scripts"` frame without `allow-same-origin`, exactly like a web card
++ * (ADR 0008): no cookies, no `/api`, no network, no access to this page. The page fetches the
++ * module (same origin, so the web password's cookie goes with it) and posts the source to the
++ * frame, which imports it from a blob URL — an opaque-origin frame fetching the URL itself would
++ * send no cookie.
++ *
++ * The frame gets `ctx.invoke` / `ctx.on` / `ctx.emit` / `ctx.theme` / `ctx.locale`; the bridge
++ * below is pi-web's own and may change in any release. A module that fails to load or throws
++ * leaves an empty panel with the reason, and never affects the rest of the page.
++ */
++
++const READY_TIMEOUT_MS = 5000;
++const MAX_HEIGHT = 4000;
++/** A plugin payload over this is replaced by `payload_too_large` before it reaches a panel. */
++const MAX_EVENT_BYTES = 64 * 1024;
++
++export interface PluginTabProps {
++  pluginId: string;
++  label: string;
++  active: boolean;
++  /** The module asked the shell to close this panel (`ctx.close()`). */
++  onCloseRequest?: () => void;
++}
++
++interface FrameMessage {
++  type?: unknown;
++  [key: string]: unknown;
++}
++
++interface LoadedModule {
++  code: string;
++  version: string;
++}
++
++async function loadModule(pluginId: string): Promise<LoadedModule> {
++  const response = await fetch(`/api/platform-plugins/${encodeURIComponent(pluginId)}/ui`, { cache: "no-store" });
++  if (!response.ok) {
++    const payload: unknown = await response.json().catch(() => null);
++    const reason = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++      ? String((payload as { error: string }).error)
++      : `HTTP ${response.status}`;
++    throw new Error(reason);
++  }
++  return { code: await response.text(), version: response.headers.get("X-Card-Version") ?? "" };
++}
++
++const THEME_VARIABLES = [
++  "--bg", "--bg-panel", "--bg-hover", "--bg-selected", "--border",
++  "--text", "--text-muted", "--text-dim",
++  "--accent", "--user-bg", "--tool-bg",
++  "--danger", "--warning", "--success", "--font-mono",
++];
++
++function readTheme(): Record<string, string> {
++  const style = getComputedStyle(document.documentElement);
++  const theme: Record<string, string> = {};
++  for (const name of THEME_VARIABLES) {
++    const value = style.getPropertyValue(name).trim();
++    if (value.length > 0) theme[name] = value;
++  }
++  return theme;
++}
++
++export function PluginTab({ pluginId, label, active, onCloseRequest }: PluginTabProps) {
++  const frameRef = useRef<HTMLIFrameElement | null>(null);
++  const [error, setError] = useState<string | null>(null);
++  const [height, setHeight] = useState(0);
++  const readyRef = useRef(false);
++
++  useEffect(() => {
++    const frame = frameRef.current;
++    if (!frame) return;
++    let disposed = false;
++    let loaded: LoadedModule | null = null;
++    const timer = window.setTimeout(() => {
++      if (!readyRef.current && !disposed) setError("模块未在 5 秒内就绪");
++    }, READY_TIMEOUT_MS);
++
++    const post = (payload: unknown) => {
++      try {
++        frame.contentWindow?.postMessage(payload, "*");
++      } catch {
++        // The frame was torn down; the cleanup below closes the subscription.
++      }
++    };
++
++    const onMessage = (event: MessageEvent<FrameMessage>) => {
++      if (disposed || event.source !== frame.contentWindow) return;
++      const data = event.data;
++      if (data === null || typeof data !== "object" || typeof data.type !== "string") return;
++      switch (data.type) {
++        case "ready":
++          readyRef.current = true;
++          window.clearTimeout(timer);
++          setError(null);
++          break;
++        case "error": {
++          const message = typeof data.message === "string" ? data.message : "插件模块出错";
++          setError(message);
++          break;
++        }
++        case "height": {
++          const value = typeof data.value === "number" ? data.value : 0;
++          if (Number.isFinite(value) && value > 0) setHeight(Math.min(value, MAX_HEIGHT));
++          break;
++        }
++        case "event": {
++          // Panel -> host: the module's `ctx.emit`. The host fans it out on its own bus, so other
++          // panels and the plugin's Node side see it exactly like a host-originated event.
++          if (typeof data.channel !== "string" || data.channel.length === 0) return;
++          void fetch(`/api/platform-plugins/${encodeURIComponent(pluginId)}/invoke`, {
++            method: "POST",
++            headers: { "Content-Type": "application/json" },
++            body: JSON.stringify({ method: "events.emit", params: { channel: data.channel, data: data.data } }),
++          }).catch(() => {
++            // A dropped emit is not worth an error banner: the plugin's own UI stays usable.
++          });
++          break;
++        }
++        case "close": {
++          // The module asked to close its panel. The tab is the shell's, so the frame only reports
++          // it; `onCloseRequest` lets the shell decide (it switches to the neighbouring tab).
++          onCloseRequest?.();
++          break;
++        }
++        case "invoke": {
++          const requestId = data.id;
++          const method = data.method;
++          if (typeof requestId !== "number" || typeof method !== "string") return;
++          void (async () => {
++            try {
++              const response = await fetch(`/api/platform-plugins/${encodeURIComponent(pluginId)}/invoke`, {
++                method: "POST",
++                headers: { "Content-Type": "application/json" },
++                body: JSON.stringify({ method, params: data.params }),
++              });
++              const payload: unknown = await response.json().catch(() => null);
++              if (!response.ok) {
++                const reason = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++                  ? String((payload as { error: string }).error)
++                  : `HTTP ${response.status}`;
++                post({ type: "invokeError", id: requestId, message: reason });
++                return;
++              }
++              const result = payload !== null && typeof payload === "object" ? (payload as { result?: unknown }).result : undefined;
++              post({ type: "invokeResult", id: requestId, result });
++            } catch (cause) {
++              post({ type: "invokeError", id: requestId, message: cause instanceof Error ? cause.message : String(cause) });
++            }
++          })();
++          break;
++        }
++        default:
++          break;
++      }
++    };
++
++    window.addEventListener("message", onMessage);
++
++    /*
++     * Host -> panel: the plugin's Node side (or another panel) emits on the bus, the host fans it
++     * out, and this route relays it as SSE. One stream per page would be enough, but a panel is a
++     * sandboxed frame with no network of its own, so the parent relays it as a `postMessage`.
++     */
++    const source = new EventSource("/api/platform-plugins/events");
++    source.onmessage = (event: MessageEvent<string>) => {
++      if (disposed) return;
++      let payload: unknown;
++      try {
++        payload = JSON.parse(event.data);
++      } catch {
++        return;
++      }
++      if (payload === null || typeof payload !== "object") return;
++      const record = payload as { plugin?: unknown; channel?: unknown; data?: unknown; error?: unknown };
++      if (record.plugin !== pluginId || typeof record.channel !== "string") return;
++      const data = record.error === "payload_too_large" ? null : record.data;
++      let serialized: string;
++      try {
++        serialized = JSON.stringify(data ?? null) ?? "null";
++      } catch {
++        serialized = "null";
++      }
++      if (serialized.length > MAX_EVENT_BYTES) {
++        post({ type: "event", channel: record.channel, data: null, error: "payload_too_large" });
++        return;
++      }
++      post({ type: "event", channel: record.channel, data: data ?? null });
++    };
++
++    // The init message must wait for the frame's own load: one posted earlier reaches the first
++    // blank document and is lost.
++    const onLoad = () => {
++      void (async () => {
++        try {
++          loaded = await loadModule(pluginId);
++          if (disposed) return;
++          post({
++            type: "init",
++            code: loaded.code,
++            pluginId,
++            label,
++            locale: document.documentElement.lang || "en",
++            theme: readTheme(),
++            fill: true,
++          });
++        } catch (cause) {
++          if (!disposed) setError(cause instanceof Error ? cause.message : String(cause));
++        }
++      })();
++    };
++    frame.addEventListener("load", onLoad);
++
++    // Theme changes reach an already-loaded module without a reload.
++    const observer = new MutationObserver(() => {
++      if (readyRef.current) post({ type: "theme", theme: readTheme() });
++    });
++    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
++
++    return () => {
++      disposed = true;
++      source.close();
++      window.clearTimeout(timer);
++      window.removeEventListener("message", onMessage);
++      frame.removeEventListener("load", onLoad);
++      observer.disconnect();
++    };
++  }, [pluginId, label, onCloseRequest]);
++
++  return (
++    <div style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0, background: "var(--bg)" }}>
++      {error !== null && (
++        <div
++          role="alert"
++          style={{
++            padding: "8px 12px",
++            borderBottom: "1px solid var(--border)",
++            color: "var(--danger)",
++            fontSize: 12,
++            overflowWrap: "anywhere",
++          }}
++        >
++          {label}: {error}
++        </div>
++      )}
++      <iframe
++        ref={frameRef}
++        title={label}
++        srcDoc={SHELL_HTML}
++        sandbox="allow-scripts"
++        style={{
++          flex: 1,
++          width: "100%",
++          height: height > 0 ? `${height}px` : "100%",
++          minHeight: 0,
++          border: "none",
++          display: "block",
++          // An inactive panel keeps its frame mounted (state survives a tab switch) but is not
++          // painted, so a plugin that animates does not burn frames in the background.
++          visibility: active ? "visible" : "hidden",
++          background: "transparent",
++        }}
++      />
++    </div>
++  );
++}
++
++/**
++ * The frame document. It carries no network capability (`connect-src 'none'`) and no same-origin
++ * access (the frame's sandbox omits `allow-same-origin`), so a plugin's module is a guest that can
++ * draw and talk to the bridge, nothing else. Written for older Safari: no module script tag, no
++ * lookbehind, ES2017 syntax only.
++ */
++const SHELL_HTML = `<!doctype html>
++<html><head><meta charset="utf-8">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'">
++<style>
++  :root { color-scheme: light dark; }
++  html, body { margin: 0; padding: 0; height: 100%; }
++  body {
++    background: var(--bg, transparent);
++    color: var(--text, #111);
++    font-family: var(--font-mono, ui-monospace, monospace);
++    font-size: 13px;
++    box-sizing: border-box;
++  }
++  #plugin { box-sizing: border-box; padding: 10px 12px; min-height: 100%; }
++  #plugin * { box-sizing: border-box; }
++  button { font: inherit; color: var(--text, #111); background: var(--bg-panel, #f4f4f5);
++    border: 1px solid var(--border, #d4d4d8); border-radius: 5px; padding: 4px 10px; cursor: pointer; }
++  button:hover { background: var(--bg-hover, #ececee); }
++  input, select { font: inherit; color: var(--text, #111); background: var(--bg, #fff);
++    border: 1px solid var(--border, #d4d4d8); border-radius: 5px; padding: 4px 8px; }
++  code { background: var(--bg-panel, #f4f4f5); padding: 1px 4px; border-radius: 3px; }
++  .muted { color: var(--text-muted, #6b7280); }
++</style></head>
++<body><div id="plugin"></div>
++<script>
++(function () {
++  var el = document.getElementById("plugin");
++  var pending = new Map();
++  var nextId = 1;
++  var handlers = new Map();
++  var theme = {};
++  var api = null;
++
++  function post(message) { parent.postMessage(message, "*"); }
++
++  function applyTheme(next) {
++    if (!next) return;
++    theme = next;
++    for (var name in next) {
++      if (Object.prototype.hasOwnProperty.call(next, name)) {
++        document.documentElement.style.setProperty(name, next[name]);
++      }
++    }
++  }
++
++  function measure() {
++    var box = el.getBoundingClientRect();
++    post({ type: "height", value: Math.ceil(box.height) });
++  }
++
++  function buildApi(snapshot) {
++    api = {
++      pluginId: snapshot.pluginId,
++      theme: theme,
++      locale: snapshot.locale,
++      invoke: function (method, params) {
++        return new Promise(function (resolve, reject) {
++          var id = nextId++;
++          pending.set(id, { resolve: resolve, reject: reject });
++          post({ type: "invoke", id: id, method: method, params: params });
++        });
++      },
++      on: function (channel, handler) {
++        var list = handlers.get(channel) || [];
++        list.push(handler);
++        handlers.set(channel, list);
++        return function () {
++          var current = handlers.get(channel) || [];
++          handlers.set(channel, current.filter(function (item) { return item !== handler; }));
++        };
++      },
++      emit: function (channel, data) { post({ type: "event", channel: channel, data: data }); },
++      close: function () { post({ type: "close" }); }
++    };
++    return api;
++  }
++
++  window.addEventListener("message", function (event) {
++    var data = event.data;
++    if (!data || typeof data !== "object" || typeof data.type !== "string") return;
++    if (data.type === "theme") { applyTheme(data.theme); return; }
++    if (data.type === "invokeResult") {
++      var ok = pending.get(data.id);
++      pending.delete(data.id);
++      if (ok) ok.resolve(data.result);
++      return;
++    }
++    if (data.type === "invokeError") {
++      var failed = pending.get(data.id);
++      pending.delete(data.id);
++      if (failed) failed.reject(new Error(data.message || "invoke failed"));
++      return;
++    }
++    if (data.type === "event") {
++      var list = handlers.get(data.channel) || [];
++      for (var i = 0; i < list.length; i += 1) {
++        try { list[i](data.data); } catch (error) { post({ type: "error", message: String(error) }); }
++      }
++      return;
++    }
++    if (data.type === "init") { start(data); }
++  });
++
++  function start(snapshot) {
++    applyTheme(snapshot.theme);
++    if (snapshot.fill) {
++      document.body.style.height = "100%";
++    }
++    var source = snapshot.code;
++    var blob = new Blob([source], { type: "text/javascript" });
++    var url = URL.createObjectURL(blob);
++    import(url).then(function (module) {
++      URL.revokeObjectURL(url);
++      var mount = module && module.default;
++      if (typeof mount !== "function") throw new Error("module has no default export");
++      var handle = mount(el, buildApi(snapshot));
++      if (handle && typeof handle.dispose === "function") {
++        window.addEventListener("beforeunload", function () { handle.dispose(); });
++      }
++      post({ type: "ready" });
++      measure();
++      var observer = new ResizeObserver(measure);
++      observer.observe(el);
++    }).catch(function (error) {
++      URL.revokeObjectURL(url);
++      post({ type: "error", message: String(error && error.message ? error.message : error) });
++    });
++  }
++})();
++</script></body></html>`;
+diff --git a/components/SettingsPanel.tsx b/components/SettingsPanel.tsx
+index 717a02f3..478daf98 100644
+--- a/components/SettingsPanel.tsx
++++ b/components/SettingsPanel.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
++import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+ import { useI18n } from "@/hooks/useI18n";
+ import { useIsMobile } from "@/hooks/useIsMobile";
+ import { useTheme } from "@/hooks/useTheme";
+@@ -38,6 +38,8 @@ import { AgentsConfig } from "./AgentsConfig";
+ import { PluginsConfig } from "./PluginsConfig";
+ import { McpConfig } from "./McpConfig";
+ import { ConfigButton, ConfigDetailNavigationContext, ConfigSwitch, type ConfigDetailNavigation } from "./SettingsUi";
++import { PluginSettingsSection } from "./PluginSettingsSection";
++import { getPluginSettingsSections, subscribePluginList, type PluginSettingsSection as PluginSettingsSectionInfo } from "@/lib/plugin-registry";
+ import { FontSettings } from "./FontSettings";
+ import { HttpProxyForm } from "./HttpProxyForm";
+ import { readJsonOrThrow } from "@/lib/fetch-json";
+@@ -716,6 +718,14 @@ function usePhoneSettingsLevel(isPhone: boolean, openAtHome: boolean) {
+   return { level, levelRef, enter, goUp, dropHistory };
+ }
+ 
++/** A plugin section is never project-scoped: its fields belong to the shell, not to a folder. */
++function sectionRequiresProjectSection(section: SettingsSection): boolean {
++  return settingsSectionRequiresProject(section);
++}
++
++const NO_PLUGIN_SECTIONS: readonly PluginSettingsSectionInfo[] = [];
++const noPluginSections = () => NO_PLUGIN_SECTIONS;
++
+ export function SettingsPanel({
+   cwd,
+   sessionId,
+@@ -735,6 +745,14 @@ export function SettingsPanel({
+     () => new Set([section]),
+   );
+   // Which sections need a project is decided once, in lib/settings-navigation.ts.
++  // Platform plugin sections (requirement 014) come from the shell's plugin list, drawn by
++  // PluginSettingsSection from the fields the plugin declared. A pi-web without that list adds
++  // nothing here, so the dialog looks exactly as before.
++  const pluginSections = useSyncExternalStore(
++    subscribePluginList,
++    getPluginSettingsSections,
++    noPluginSections,
++  );
+   const sections: { id: SettingsSection; label: string; requiresProject: boolean }[] = ([
+     { id: "general", label: t("settings.general") },
+     { id: "models", label: t("common.models") },
+@@ -742,6 +760,7 @@ export function SettingsPanel({
+     { id: "agents", label: t("common.agents") },
+     { id: "plugins", label: t("common.plugins") },
+     { id: "mcp", label: t("settings.mcp") },
++    ...pluginSections.map((section) => ({ id: section.id, label: section.label })),
+   ] as const).map((item) => ({ ...item, requiresProject: settingsSectionRequiresProject(item.id) }));
+   const sectionRequiresProject = settingsSectionRequiresProject(section);
+   const isPhone = useIsMobile();
+@@ -788,6 +807,19 @@ export function SettingsPanel({
+ 
+   useEffect(() => setLastSettingsSection(initialSection), [initialSection]);
+ 
++  /*
++   * A remembered `plugin:<id>` section survives in browser storage after the plugin is disabled or
++   * removed. Without this, the dialog would open on a section that no longer exists and show an
++   * empty pane; fall back to General as soon as the plugin list says the plugin is gone.
++   */
++  useEffect(() => {
++    if (sectionRequiresProjectSection(section) || !section.startsWith("plugin:")) return;
++    if (pluginSections.some((candidate) => candidate.id === section)) return;
++    setSection("general");
++    setMountedSections((prev) => new Set(prev).add("general"));
++    setLastSettingsSection("general");
++  }, [section, pluginSections]);
++
+   // Bubble phase, unless something nearer handled the key. The trust dialog,
+   // which opens above Settings, takes Escape in the capture phase and stops it,
+   // so one Escape closes that dialog and leaves Settings open.
+@@ -937,6 +969,15 @@ export function SettingsPanel({
+           {cwd && sectionHost("plugins", <PluginsConfig embedded key={cwd} cwd={cwd} sessionId={sessionId} trust={projectTrust} onClose={onClose} onReloaded={onSessionReloaded} />)}
+           {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
+           {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}
++          {/* Platform plugin sections (requirement 014): declared fields, pi-web's own controls. */}
++          {pluginSections.map((pluginSection) => sectionHost(
++            pluginSection.id,
++            <PluginSettingsSection
++              key={pluginSection.id}
++              section={pluginSection}
++              onDirtyChange={(dirty) => reportDirty(pluginSection.id, dirty)}
++            />,
++          ))}
+           </ConfigDetailNavigationContext.Provider>
+         </main>
+       </div>
+diff --git a/components/TabBar.tsx b/components/TabBar.tsx
+index 0842a123..0db7a2e8 100644
+--- a/components/TabBar.tsx
++++ b/components/TabBar.tsx
+@@ -11,8 +11,8 @@ export interface Tab {
+   id: string;
+   label: string;
+   filePath: string;
+-  /** No kind: a file. `extension`: a long-lived extension UI (LongLivedUiTab). */
+-  kind?: "terminal" | "agent" | "side" | "extension";
++  /** No kind: a file. `extension`: a long-lived extension UI (LongLivedUiTab). `plugin`: a platform plugin's panel (PluginTab). */
++  kind?: "terminal" | "agent" | "side" | "extension" | "plugin";
+   closing?: boolean;
+   sourceSessionId?: string | null;
+   initialDisplayMode?: FileViewerDisplayMode;
+diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
+index 61be9253..8cef8a58 100644
+--- a/lib/i18n/messages/en.ts
++++ b/lib/i18n/messages/en.ts
+@@ -79,6 +79,13 @@ export const enMessages = {
+   "settings.backTo": "Back to {name}",
+   "settings.discardChanges": "Discard unsaved changes?",
+   "settings.mcp": "MCP",
++  "plugins.loading": "Loading settings…",
++  "plugins.apply": "Apply",
++  "plugins.applying": "Applying…",
++  "plugins.applied": "Applied",
++  "plugins.show": "Show",
++  "plugins.hide": "Hide",
++  "plugins.secretSet": "A value is stored",
+   "auth.prompt": "Sign in to continue",
+   "auth.password": "Password",
+   "auth.showPassword": "Show password",
+diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
+index 8f7251dd..8f31a966 100644
+--- a/lib/i18n/messages/ko.ts
++++ b/lib/i18n/messages/ko.ts
+@@ -79,6 +79,13 @@ export const koLocale: LocalePlugin = {
+     "settings.backTo": "{name}(으)로 돌아가기",
+     "settings.discardChanges": "저장하지 않은 변경 사항을 버릴까요?",
+     "settings.mcp": "MCP",
++    "plugins.loading": "설정을 불러오는 중…",
++    "plugins.apply": "적용",
++    "plugins.applying": "적용 중…",
++    "plugins.applied": "적용됨",
++    "plugins.show": "표시",
++    "plugins.hide": "숨기기",
++    "plugins.secretSet": "저장된 값 있음",
+     "auth.prompt": "계속하려면 로그인하세요",
+     "auth.password": "비밀번호",
+     "auth.showPassword": "비밀번호 표시",
+diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
+index a845f485..858524a1 100644
+--- a/lib/i18n/messages/zh-CN.ts
++++ b/lib/i18n/messages/zh-CN.ts
+@@ -79,6 +79,13 @@ export const zhCNLocale: LocalePlugin = {
+     "settings.backTo": "返回{name}",
+     "settings.discardChanges": "放弃未保存的修改？",
+     "settings.mcp": "MCP",
++    "plugins.loading": "正在读取配置…",
++    "plugins.apply": "应用",
++    "plugins.applying": "正在应用…",
++    "plugins.applied": "已应用",
++    "plugins.show": "显示",
++    "plugins.hide": "隐藏",
++    "plugins.secretSet": "已保存值",
+     "auth.prompt": "登录后继续使用",
+     "auth.password": "密码",
+     "auth.showPassword": "显示密码",
+diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
+index 92512e09..bd4f43f8 100644
+--- a/lib/i18n/messages/zh-TW.ts
++++ b/lib/i18n/messages/zh-TW.ts
+@@ -79,6 +79,13 @@ export const zhTWLocale: LocalePlugin = {
+     "settings.backTo": "返回{name}",
+     "settings.discardChanges": "捨棄未儲存的修改？",
+     "settings.mcp": "MCP",
++    "plugins.loading": "正在讀取設定…",
++    "plugins.apply": "套用",
++    "plugins.applying": "正在套用…",
++    "plugins.applied": "已套用",
++    "plugins.show": "顯示",
++    "plugins.hide": "隱藏",
++    "plugins.secretSet": "已儲存值",
+     "auth.prompt": "登入後繼續使用",
+     "auth.password": "密碼",
+     "auth.showPassword": "顯示密碼",
+diff --git a/lib/plugin-host-bridge.ts b/lib/plugin-host-bridge.ts
+new file mode 100644
+index 00000000..828b8200
+--- /dev/null
++++ b/lib/plugin-host-bridge.ts
+@@ -0,0 +1,85 @@
++/**
++ * The bridge between Pi Desktop's shell and this server (plugin-platform, requirement 014).
++ *
++ * The shell runs the plugin host in the same process as this Next server (Electron main process,
++ * or the in-process Node runtime on HarmonyOS / Android), and publishes it on a versioned global
++ * registry. These routes stay duck-typed so pi-web itself carries no dependency on the host
++ * package: a pi-web without a shell simply finds no registry and answers 503.
++ *
++ * This follows the session-liveness registry precedent (`lib/session-liveness.ts`).
++ */
++
++export interface PluginFieldLike {
++  key: string;
++  type: string;
++  label: string;
++  placeholder?: string;
++  default?: unknown;
++  options?: Array<{ value: string; label: string }>;
++  description?: string;
++}
++
++export interface PluginListItemLike {
++  id: string;
++  name: string;
++  version: string;
++  description: string | null;
++  slots: string[];
++  settings: { title: string; fields: PluginFieldLike[] } | null;
++  runtime: string;
++  mode: string;
++  enabled: boolean;
++  status: string;
++  error?: string;
++  permissions: string[];
++}
++
++/** What the shell's plugin host exposes to this server. */
++export interface PluginHostBridge {
++  list(): Promise<PluginListItemLike[]>;
++  invoke(pluginId: string, method: string, params?: unknown): Promise<unknown>;
++  readUiModule(pluginId: string): Promise<string>;
++  config: {
++    get(pluginId: string): Promise<Record<string, unknown>>;
++    masked(pluginId: string): Promise<Record<string, unknown>>;
++    set(pluginId: string, values: Record<string, unknown>): Promise<void>;
++  };
++  /** Subscribe to plugin events; returns the unsubscribe function. */
++  onEvent(listener: (event: { plugin: string; channel: string; data: unknown }) => void): () => void;
++  setEnabled?(id: string, enabled: boolean): Promise<void>;
++  install?(source: string): Promise<{ id: string; version: string }>;
++  uninstall?(id: string, options?: { purge?: boolean }): Promise<void>;
++}
++
++interface PluginHostRegistry {
++  version: 1;
++  host: PluginHostBridge;
++}
++
++const REGISTRY_KEY = "@fellow99/pi-desktop/plugin-host/v1";
++
++function registry(): PluginHostRegistry | null {
++  const value = (globalThis as Record<PropertyKey, unknown>)[Symbol.for(REGISTRY_KEY)];
++  if (value === null || typeof value !== "object") return null;
++  const candidate = value as Partial<PluginHostRegistry>;
++  if (candidate.version !== 1 || candidate.host === null || typeof candidate.host !== "object") return null;
++  return candidate as PluginHostRegistry;
++}
++
++/** The shell's plugin host, or null when this pi-web runs without one. */
++export function getPluginHost(): PluginHostBridge | null {
++  return registry()?.host ?? null;
++}
++
++/** Answer for a route that needs the host but finds none. */
++export function pluginHostMissing(): Response {
++  return Response.json({ error: "plugin_host_unavailable" }, { status: 503 });
++}
++
++/**
++ * Accepted plugin id: a package name with `/` mapped to `__`, as `resolveManifest` derives it.
++ * Checked here so a route never reaches a path with separators.
++ */
++export function isPluginId(value: string): boolean {
++  return /^[A-Za-z0-9@._-]+$/.test(value) && !value.includes("..") && value.length <= 214;
++}
+diff --git a/lib/plugin-registry.ts b/lib/plugin-registry.ts
+new file mode 100644
+index 00000000..9d454210
+--- /dev/null
++++ b/lib/plugin-registry.ts
+@@ -0,0 +1,227 @@
++/**
++ * Pi Desktop plugin registry (plugin-platform, requirement 014).
++ *
++ * Pi Desktop hosts a plugin platform in its shell's Node layer and exposes it to this page
++ * through `/api/platform-plugins/**`. The page needs two things from it: a tab per plugin that asked for
++ * the `panel` slot, and a settings section per plugin that declared `settings`.
++ *
++ * The list is fetched once per page and refreshed when a plugin is installed, enabled or
++ * removed (the settings sidebar asks for a refetch after each such action). Nothing here runs
++ * a plugin: the modules are loaded by the panel's sandboxed frame from `/api/platform-plugins/<id>/ui`.
++ */
++
++export type PluginFieldType = "string" | "number" | "boolean" | "select" | "password";
++
++/** One declared settings field. The shape is the plugin platform's contract v1. */
++export interface PluginField {
++  key: string;
++  type: PluginFieldType;
++  label: string;
++  placeholder?: string;
++  default?: string | number | boolean;
++  options?: Array<{ value: string; label: string }>;
++  description?: string;
++}
++
++export interface PluginSettingsSchema {
++  title: string;
++  fields: PluginField[];
++}
++
++export interface PluginListItem {
++  id: string;
++  name: string;
++  version: string;
++  description: string | null;
++  slots: string[];
++  settings: PluginSettingsSchema | null;
++  runtime: "auto" | "inprocess" | "isolated";
++  mode: "inprocess" | "isolated";
++  enabled: boolean;
++  status: "running" | "stopped" | "error";
++  error?: string;
++  permissions: string[];
++}
++
++export interface PluginPanelTab {
++  id: string;
++  pluginId: string;
++  label: string;
++}
++
++export interface PluginSettingsSection {
++  /** `plugin:<id>`; the settings dialog keys its sections by this id. */
++  id: `plugin:${string}`;
++  pluginId: string;
++  label: string;
++  schema: PluginSettingsSchema;
++}
++
++const PLUGIN_TAB_PREFIX = "plugin:";
++const PLUGIN_SECTION_PREFIX = "plugin:";
++
++/** `plugin:<id>` section ids are the only ones the settings dialog adds at run time. */
++export function pluginSectionId(pluginId: string): `plugin:${string}` {
++  return `${PLUGIN_SECTION_PREFIX}${pluginId}`;
++}
++
++type Listener = () => void;
++
++let items: readonly PluginListItem[] = [];
++let panelTabs: readonly PluginPanelTab[] = [];
++let settingsSections: readonly PluginSettingsSection[] = [];
++const listeners = new Set<Listener>();
++let inflight: Promise<void> | null = null;
++let loaded = false;
++/** Plugin ids whose panel tab the person closed; a reload brings them back (nothing persists). */
++const closedTabs = new Set<string>();
++
++function changed(): void {
++  for (const listener of listeners) {
++    try {
++      listener();
++    } catch {
++      // A listener that throws must not stop the others; React subscribers are the only ones.
++    }
++  }
++}
++
++function apply(next: readonly PluginListItem[], options?: { loaded?: boolean }): void {
++  items = next;
++  panelTabs = next
++    .filter((item) => item.enabled && item.slots.includes("panel") && !closedTabs.has(item.id))
++    .map((item) => ({
++      id: `${PLUGIN_TAB_PREFIX}${item.id}`,
++      pluginId: item.id,
++      label: item.name,
++    }));
++  settingsSections = next
++    .filter((item) => item.enabled && item.settings !== null)
++    .map((item) => ({
++      id: pluginSectionId(item.id),
++      pluginId: item.id,
++      // A plugin supplies its own section title; the shell does not translate plugin names.
++      label: item.settings?.title ?? item.name,
++      schema: item.settings as PluginSettingsSchema,
++    }));
++  // A give-up (the shell host never registered) leaves `loaded` false so the next subscriber
++  // tries again; only a real answer — even an empty plugin list — is final.
++  if (options?.loaded !== false) loaded = true;
++  changed();
++}
++
++function isPluginListItem(value: unknown): value is PluginListItem {
++  if (value === null || typeof value !== "object") return false;
++  const item = value as Partial<PluginListItem>;
++  return typeof item.id === "string"
++    && typeof item.name === "string"
++    && typeof item.version === "string"
++    && Array.isArray(item.slots)
++    && typeof item.enabled === "boolean"
++    && (item.settings === null || typeof item.settings === "object");
++}
++
++/** Replace the registry from a fetched list. Exported for tests. */
++export function setPluginList(next: readonly PluginListItem[]): void {
++  apply(next.filter(isPluginListItem));
++}
++
++/** Load the list; resolves immediately after the first successful fetch. */
++/** How often a page retries while the shell's plugin host has not registered yet. */
++const RETRY_DELAY_MS = 1500;
++const MAX_RETRIES = 5;
++let retries = 0;
++
++export function refreshPluginList(): Promise<void> {
++  if (inflight) return inflight;
++  inflight = (async () => {
++    try {
++      const response = await fetch("/api/platform-plugins", { cache: "no-store" });
++      if (!response.ok) {
++        /*
++         * 503 means the shell's plugin host is not registered yet (it starts around the same time
++         * the page does). Retrying a bounded number of times keeps the first screen correct without
++         * anyone having to reload; `loaded` stays false so a later subscribe tries again.
++         */
++        if (response.status === 503 && retries < MAX_RETRIES) {
++          retries += 1;
++          window.setTimeout(() => {
++            inflight = null;
++            void refreshPluginList();
++          }, RETRY_DELAY_MS);
++          return;
++        }
++        // Gave up waiting for the shell's host: show nothing, and stay "not loaded" so a later
++        // subscribe retries instead of being stuck on an empty list for the life of the page.
++        apply([], { loaded: false });
++        return;
++      }
++      retries = 0;
++      const payload: unknown = await response.json();
++      const list = payload !== null && typeof payload === "object" && Array.isArray((payload as { plugins?: unknown }).plugins)
++        ? (payload as { plugins: unknown[] }).plugins
++        : [];
++      apply(list.filter(isPluginListItem));
++    } catch {
++      // A plugin platform that is not there (plain pi-web, a shell without it) shows nothing.
++      apply([]);
++    } finally {
++      inflight = null;
++    }
++  })();
++  return inflight;
++}
++
++export function subscribePluginList(listener: Listener): () => void {
++  listeners.add(listener);
++  if (!loaded) void refreshPluginList();
++  return () => {
++    listeners.delete(listener);
++  };
++}
++
++export function getPluginItems(): readonly PluginListItem[] {
++  return items;
++}
++
++export function getPluginPanelTabs(): readonly PluginPanelTab[] {
++  return panelTabs;
++}
++
++/** Close one plugin's panel tab for this page; the panel opens again after a reload. */
++export function closePluginPanelTab(pluginId: string): void {
++  if (closedTabs.has(pluginId)) return;
++  closedTabs.add(pluginId);
++  // Rebuild from the current list so the derived arrays stay the single source of truth.
++  apply(items);
++}
++
++export function getPluginSettingsSections(): readonly PluginSettingsSection[] {
++  return settingsSections;
++}
++
++/** The plugin id behind a `plugin:<id>` tab or section id, or null. */
++export function pluginIdFromSection(id: string): string | null {
++  return id.startsWith(PLUGIN_SECTION_PREFIX) ? id.slice(PLUGIN_SECTION_PREFIX.length) : null;
++}
++
++export function pluginIdFromTab(tabId: string): string | null {
++  return tabId.startsWith(PLUGIN_TAB_PREFIX) ? tabId.slice(PLUGIN_TAB_PREFIX.length) : null;
++}
++
++/** The UI-side helpers a plugin's panel module receives through its frame. */
++export async function invokePlugin<T = unknown>(pluginId: string, method: string, params?: unknown): Promise<T> {
++  const response = await fetch(`/api/platform-plugins/${encodeURIComponent(pluginId)}/invoke`, {
++    method: "POST",
++    headers: { "Content-Type": "application/json" },
++    body: JSON.stringify({ method, params }),
++  });
++  const payload: unknown = await response.json().catch(() => null);
++  if (!response.ok) {
++    const message = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++      ? String((payload as { error: string }).error)
++      : `HTTP ${response.status}`;
++    throw new Error(message);
++  }
++  return (payload !== null && typeof payload === "object" ? (payload as { result?: unknown }).result : undefined) as T;
++}
+diff --git a/lib/settings-navigation.ts b/lib/settings-navigation.ts
+index 599ba921..8ce27822 100644
+--- a/lib/settings-navigation.ts
++++ b/lib/settings-navigation.ts
+@@ -9,7 +9,25 @@ export const SETTINGS_SECTION_VALUES = [
+   "mcp",
+ ] as const;
+ 
+-export type SettingsSection = (typeof SETTINGS_SECTION_VALUES)[number];
++export type BuiltinSettingsSection = (typeof SETTINGS_SECTION_VALUES)[number];
++
++/**
++ * A platform plugin's own section (requirement 014). The shell's plugin list decides these at run
++ * time, so the union cannot be a literal list; everything that keys a section stays a string id and
++ * the built-in helpers below keep working unchanged.
++ */
++export type PluginSettingsSectionId = `plugin:${string}`;
++
++export type SettingsSection = BuiltinSettingsSection | PluginSettingsSectionId;
++
++/** The section id a platform plugin's settings are shown under. */
++export function pluginSettingsSectionId(pluginId: string): PluginSettingsSectionId {
++  return `plugin:${pluginId}`;
++}
++
++export function isBuiltinSettingsSection(value: string): value is BuiltinSettingsSection {
++  return (SETTINGS_SECTION_VALUES as readonly string[]).includes(value);
++}
+ export type SettingsDetailSection = Exclude<SettingsSection, "general">;
+ 
+ const STORAGE_KEY = "pi-web:settings-navigation";
+@@ -33,8 +51,11 @@ interface SettingsNavigationState {
+ }
+ 
+ function isSettingsSection(value: unknown): value is SettingsSection {
+-  return typeof value === "string"
+-    && SETTINGS_SECTION_VALUES.includes(value as SettingsSection);
++  if (typeof value !== "string") return false;
++  if (isBuiltinSettingsSection(value)) return true;
++  // A remembered plugin section is honoured only while that plugin is still installed; the dialog
++  // falls back to "general" otherwise, so a removed plugin never leaves a dead last-used section.
++  return value.startsWith("plugin:") && value.length > "plugin:".length;
+ }
+ 
+ function readState(storage: StorageLike): SettingsNavigationState {
