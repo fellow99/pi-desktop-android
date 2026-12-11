@@ -42,6 +42,7 @@ Kotlin 宿主用**系统 WebView** 加载本进程内 Node 跑起的 `pi-web` �
 ```bash
 ./gradlew assembleDebug    # 本地构建（签名需 keystore，不入库）
 # 载荷流水线见 scripts/；引擎提供：node scripts/provision-engine.mjs
+# CLI 工具树必跑：node scripts/provision-cli.mjs --download|--from <dir>（缺它 ⇒ 启动即 "stage=boot / cli-tools/node.tar"）
 ```
 
 > 具体命令与 SDK/签名环境参 see README 与 `docs/000-工程规划.md`。

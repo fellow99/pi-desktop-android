@@ -129,6 +129,14 @@ translation layer, which cannot boot the Next.js server — see *Known limitatio
 node scripts/provision-engine.mjs --check      # verify a previously provisioned engine
 node scripts/provision-engine.mjs             # provision from the locked aosp-node-runtime build
 
+# 0.5) CLI tool trees: 12 CLI .so into jniLibs + 3 deterministic tars into assets/cli-tools
+#      (sha256-lock gated; both dirs are gitignored, so a clean checkout must run this).
+#      Skipping it yields an APK that boots into "启动失败（stage=boot）/ cli-tools/node.tar"
+#      because the runtime opens assets/cli-tools/<tool>.tar on first launch.
+node scripts/provision-cli.mjs --check        # read-only verify (exit 2 when missing)
+node scripts/provision-cli.mjs --from <dir>   # offline: from an unpacked Release workspace
+node scripts/provision-cli.mjs --download     # or fetch the five locked tarballs (needs network/proxy)
+
 # 1) Assemble the payload on the host (dry run, then apply)
 node scripts/assemble-payload.mjs              # report patches / crop stats / sizes
 node scripts/assemble-payload.mjs --apply      # -> app/src/main/assets/pi-web/pi-web.tar.gz + .version
