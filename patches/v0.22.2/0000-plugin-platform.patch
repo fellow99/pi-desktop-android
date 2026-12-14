@@ -1300,6 +1300,24 @@ index e667bcf6..cf0d3346 100644
      "auth.prompt": "계속하려면 로그인하세요",
      "auth.password": "비밀번호",
      "auth.showPassword": "비밀번호 표시",
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 0647369b..7edd7065 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -79,6 +79,13 @@ export const ruLocale: LocalePlugin = {
+     "settings.backTo": "Назад к {name}",
+     "settings.discardChanges": "Отменить несохранённые изменения?",
+     "settings.mcp": "MCP",
++"plugins.loading": "Загрузка настроек…",
++"plugins.apply": "Применить",
++"plugins.applying": "Применение…",
++"plugins.applied": "Применено",
++"plugins.show": "Показать",
++"plugins.hide": "Скрыть",
++"plugins.secretSet": "Значение сохранено",
+     "auth.prompt": "Войдите, чтобы продолжить",
+     "auth.password": "Пароль",
+     "auth.showPassword": "Показать пароль",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
 index 577d4732..1f09c3d6 100644
 --- a/lib/i18n/messages/zh-CN.ts
