@@ -966,6 +966,23 @@ index cf0d3346..78536d18 100644
      "sidebar.checking": "확인 중…",
      "sidebar.open": "열기",
      "sidebar.cancel": "취소",
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 7edd7065..cb27438e 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -548,6 +548,12 @@ export const ruLocale: LocalePlugin = {
+     "directoryPicker.directoryNamePlaceholder": "Введите имя каталога",
+     "directoryPicker.create": "Создать",
+     "directoryPicker.creating": "Создание…",
++"directoryPicker.rootsLabel": "Корневые папки",
++"directoryPicker.truncatedNotice": "Показаны только первые {count} элементов",
++"directoryPicker.defaultDirectoryName": "Папка без названия",
++"directoryPicker.permissionNeededTitle": "Для показа содержимого этой папки нужно разрешение:",
++"directoryPicker.requestPermission": "Запросить разрешение",
++"directoryPicker.refreshList": "Обновить",
+     "sidebar.checking": "Проверка…",
+     "sidebar.open": "Открыть",
+     "sidebar.cancel": "Отмена",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
 index 1f09c3d6..fffe6d92 100644
 --- a/lib/i18n/messages/zh-CN.ts
