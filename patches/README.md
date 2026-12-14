@@ -21,6 +21,15 @@
 | **回退方式** | 在同一阶段反向应用；本工程关停/回退脚本按登记清单处理 |
 | **规格 / 设计** | 父工程 `specs/014-plugin-platform/`、`docs/014-插件机制.md` |
 
+## 0.0 v0.22.2 rebase 记录（2026-12-12）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.22.2`**（`a2d252698c34400704c9bc3bb624ee6025475ed2`，annotated tag，`Release v0.22.2`）· `pi` tag **`v1.10.0`**（`23b38e60d`） |
+| 生成方式 | 独立 detached worktree `git worktree add --detach ../.tmp/wt-0222 v0.22.2`；逐条 `git apply`（`0000` 两处 import hunk 手工重放）→ `git add` → `git commit` → `git diff HEAD^ HEAD > patches/v0.22.2/<同名>.patch`；全目录 **UTF-8 / LF** |
+| 冲突与处置 | **仅 `0000-plugin-platform` 两处 import 重放**（上游首屏懒加载重构 import 区）；其余 6 条干净应用 |
+| 验证 | ① pristine v0.22.2 worktree 按文件名排序依次 `git apply` 全绿（7/7）；② 反序 `git apply --reverse` 后 `git status --porcelain` 为空 |
+
 ## 0.0 v0.22.0 rebase 记录（2026-12-10）
 
 | 项 | 内容 |
