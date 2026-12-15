@@ -118,6 +118,21 @@ pi-desktop-android/
 └── build.gradle.kts · settings.gradle.kts · gradle/
 ```
 
+## 插件平台（需求 014-plugin-platform）
+
+与 `pi-desktop` 同套契约，本壳也承载**专属插件平台** —— 三层机制各归各位：
+
+| 层 | 机制 | 归属 |
+|---|---|---|
+| **pi（agent 内核）** | TypeScript 扩展（`ExtensionAPI`：工具/命令/事件/provider）、Skills、prompt 模板、主题、Pi Packages、MCP —— 从 `~/.pi/agent/` 与 `.pi/` 加载，项目信任门控 | 上游 |
+| **pi-web（浏览器 UI）** | 进程内复用 pi 扩展系统，另加三个集成钩子：web 卡片（ADR 0008）、会话行右键菜单、会话保活注册表 | 上游 |
+| **本壳** | 插件 = 带 `PiDesktop` manifest 标识的普通 npm/git 包：一个 Node 入口 + 可选自包含 UI 模块（沙箱 iframe）+ 声明式设置分区。槽位来自**一条上游补丁**（`patches/v0.22.2/0000-plugin-platform.patch`，`P014-1`）：右面板标签页、动态注册设置分区、同源 `/api/platform-plugins/*` + SSE | 本工作区 |
+
+- 沟通仍守数据面纪律：同源 HTTP 上行、SSE 下行 —— 无 socket、无额外端口。
+- **仅进程内模式**（与 Electron 壳不同）：进程内 Node（aosp-node-bridge）无法 fork ⇒ `runtime: "isolated"` 降级为进程内 + WARN；权限为声明/展示/日志口径，不硬强制。
+- 插件安装于 `~/.pi-desktop/plugins-install/`，绝不污染 `~/.pi/agent`。
+- **设计与契约**：[`../docs/014-插件机制.md`](../docs/014-插件机制.md) · [`../specs/014-plugin-platform/`](../specs/014-plugin-platform/)。
+
 ## Build
 
 Prerequisites: a host Node.js for the payload pipeline, the Android SDK + JDK 17, and an
