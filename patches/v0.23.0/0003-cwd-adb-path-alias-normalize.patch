@@ -158,7 +158,7 @@ index 00000000..8eb63ce3
 + * `Directory does not exist`，把「合法写法」报成「目录不存在」会误导排查。
 + */
 +
-+import { homedir } from "os";
++import { runtimeHome } from "@/lib/runtime-home";
 +
 +/** 编译产物里的稳定标记（`assemble-payload.mjs` 用它断言补丁真的进了载荷）。 */
 +export const ANDROID_PATH_ALIAS_MARKER = "pi-android-sandbox-alias";
@@ -177,10 +177,10 @@ index 00000000..8eb63ce3
 + * 把 Android 沙箱/外存路径的别名写法归一为应用域形态。
 + *
 + * @param input 调用方给的路径（可能是 ①②③ 或普通路径）
-+ * @param home 应用沙箱根（默认 `homedir()`；单测可显式传入）
++ * @param home 应用沙箱根（默认 `runtimeHome()`；单测可显式传入）
 + * @returns 改写后的路径；不需要/不能改写时返回**原值**
 + */
-+export function normalizeAndroidSandboxPath(input: string, home: string = homedir()): string {
++export function normalizeAndroidSandboxPath(input: string, home: string = runtimeHome()): string {
 +  if (!input) return input;
 +  let out = input;
 +
