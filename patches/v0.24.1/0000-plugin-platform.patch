@@ -1723,3 +1723,22 @@ index 362e1a88..8aeb8497 100644
  }
  
  function readState(storage: StorageLike): SettingsNavigationState {
+
+diff --git a/lib/i18n/messages/ar.ts b/lib/i18n/messages/ar.ts
+index 26de9e41..5eb11b5c 100644
+--- a/lib/i18n/messages/ar.ts
++++ b/lib/i18n/messages/ar.ts
+@@ -82,6 +82,13 @@ export const arLocale: LocalePlugin = {
+     "settings.backTo": "رجوع إلى {name}",
+     "settings.discardChanges": "تجاهل التغييرات غير المحفوظة؟",
+     "settings.mcp": "MCP",
++    "plugins.loading": "جارٍ تحميل الإعدادات…",
++    "plugins.apply": "تطبيق",
++    "plugins.applying": "جارٍ التطبيق…",
++    "plugins.applied": "تم التطبيق",
++    "plugins.show": "عرض",
++    "plugins.hide": "إخفاء",
++    "plugins.secretSet": "تم حفظ قيمة",
+     "auth.prompt": "سجّل الدخول للمتابعة",
+     "auth.password": "كلمة المرور",
+     "auth.showPassword": "إظهار كلمة المرور",
