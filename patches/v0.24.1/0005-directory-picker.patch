@@ -1019,3 +1019,17 @@ index 0a2b2fde..09edee4e 100644
      "sidebar.checking": "檢查中…",
      "sidebar.open": "開啟",
      "sidebar.cancel": "取消",
+
+diff --git a/lib/i18n/messages/ar.ts b/lib/i18n/messages/ar.ts
+--- a/lib/i18n/messages/ar.ts
++++ b/lib/i18n/messages/ar.ts
+@@ -538,3 +538,9 @@ export const arLocale: LocalePlugin = {
+     "directoryPicker.selectDirectory": "تحديد مجلد",
+     "directoryPicker.goToParent": "الانتقال إلى المجلد الأصل",
++    "directoryPicker.rootsLabel": "الجذور المتاحة",
++    "directoryPicker.truncatedNotice": "يظهر أول {count} عنصر فقط",
++    "directoryPicker.defaultDirectoryName": "مجلد بدون اسم",
++    "directoryPicker.permissionNeededTitle": "يلزم إذن لعرض محتوى هذا المجلد:",
++    "directoryPicker.requestPermission": "طلب الإذن",
++    "directoryPicker.refreshList": "تحديث القائمة",
+     "directoryPicker.directoryPath": "مسار المجلد",
