@@ -21,6 +21,28 @@
 | **回退方式** | 在同一阶段反向应用；本工程关停/回退脚本按登记清单处理 |
 | **规格 / 设计** | 父工程 `specs/014-plugin-platform/`、`docs/014-插件机制.md` |
 
+## 0.0 v0.24.1 rebase 记录（2026-12-24）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.24.1`**（`216256170b09d537383fa568cd27c1303ed8bfb4`，annotated tag `52fb7a27`，`Release v0.24.1`）· `pi` tag **`v1.11.0`**（`968e93846beaa5c881d32ed95dd8b7be072e323f`） |
+| 生成方式 | 独立 detached worktree `.tmp/wt-0241` @ `v0.24.1`；逐条 `git apply`（零冲突）→ `git add` → 逐条 `git commit` → `git diff HEAD^ HEAD > patches/v0.24.1/<同名>.patch`；全目录 **UTF-8 / LF** |
+| 上游变更（v0.23.0→v0.24.1） | 197 文件，+9446/−1079，45 提交：`pi` 1.11.0 升级（#2202）、通知开关（浏览器通知/完成回合/需输入，#2171）、顶栏面板 Esc/外点关闭（#2205）、工具卡片 diff 与图片随其余输出一并折叠（`8a119efe`）、子 agent shell 环境净化与 worktree 隔离守卫（#2175/#2176）、新增阿拉伯语 locale（#2201）等 |
+| 冲突与处置 | **零冲突、零 `.rej`**：7 条在 v0.24.1 上全部干净应用（`git apply` 以 offset 落位）；上游有改动的共享文件仅 `components/AppShell.tsx`、`components/SettingsPanel.tsx`、`lib/i18n/messages/*.ts` 5 语（0000/0005/0008 的 hunk 行号顺移，语义逐字不变），其余文件上游零改动 |
+| 验证 | ① pristine v0.24.1 worktree 按文件名排序**依次** `git apply --check` + `git apply` 全绿（7/7；后序补丁依赖前序已应用）；② **反序** `git apply --reverse`（0008→0005→0004→0003→0002→0001→0000）7/7，`git status --porcelain` 为空 |
+
+### 本轮变更
+
+| 补丁 | 变更 |
+|---|---|
+| `0000-plugin-platform` | 无冲突，重生成。`components/AppShell.tsx` / `components/SettingsPanel.tsx` / `lib/i18n/messages/{en,ko,ru,zh-CN,zh-TW}.ts` 上游本轮有改动（顶栏 Esc 关闭 #2205、阿拉伯语 locale #2201），hunk 以 offset 落位，语义逐字不变；其余新增文件上游零改动 |
+| `0001-terminal-capability-unsupported` | 无冲突，重生成（`app/api/terminal/route.ts`、`lib/terminal-capability.ts` 上游零改动；Android PTY 分支不变） |
+| `0002-cwd-sandbox-root-from-android-roots` | 无冲突，重生成（`app/api/cwd/browse/route.ts`、`lib/directory-browser.ts` 上游零改动） |
+| `0003-cwd-adb-path-alias-normalize` | 无冲突，重生成（`app/api/agent/new/route.ts`、`app/api/cwd/validate/route.ts`、`app/api/cwd/browse/route.ts` 上游零改动） |
+| `0004-session-export-runtime-identity-guard` | 无冲突，重生成（`app/api/sessions/[id]/export/route.ts` 上游零改动） |
+| `0005-directory-picker` | 无冲突，重生成（`app/api/cwd/browse/route.ts`、`components/DirectoryPicker.tsx`、`app/api/host/perm/route.ts`、`lib/directory-browser.ts` 上游零改动；仅 i18n 5 语文件 hunk offset 顺移） |
+| `0008-system-back` | 无冲突，重生成。`components/AppShell.tsx` 上游 #2205 改动文件其它区域，`pi-popstate` 监听 hunk 以 offset 33 落位，语义不变 |
+
 ## 0.0 v0.22.2 rebase 记录（2026-12-12）
 
 | 项 | 内容 |
