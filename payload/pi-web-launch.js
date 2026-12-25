@@ -253,27 +253,19 @@ function resolveFreePort(preferred) {
 function rotatePreviewSecrets(payloadRoot) {
   const rotatePath = path.join(payloadRoot, 'bin', 'rotate-preview-secrets.js');
   if (!fs.existsSync(rotatePath)) {
-    logWarn(`预览密钥轮换脚本缺失：${rotatePath}（跳过；请核对载荷是否为上游完整产物）`);
+    throw new Error(`预览密钥轮换脚本缺失：${rotatePath}`);
+  }
+  const mod = require(rotatePath);
+  if (typeof mod.rotatePreviewSecrets !== 'function') {
+    throw new Error(`${rotatePath} 未导出 rotatePreviewSecrets（上游接口变化？）`);
+  }
+  const result = mod.rotatePreviewSecrets(path.join(payloadRoot, '.next'));
+  if (result && result.ok) {
+    log('预览密钥已轮换（.next/prerender-manifest.json 与 .next/server/preview-props.json）');
     return;
   }
-  try {
-    const mod = require(rotatePath);
-    if (typeof mod.rotatePreviewSecrets !== 'function') {
-      logWarn(`${rotatePath} 未导出 rotatePreviewSecrets（上游接口变化？）`);
-      return;
-    }
-    const result = mod.rotatePreviewSecrets(path.join(payloadRoot, '.next'));
-    if (result && result.ok) {
-      log('预览密钥已轮换（.next/prerender-manifest.json）');
-      return;
-    }
-    const warning = typeof mod.getRotationWarning === 'function'
-      ? mod.getRotationWarning(result && result.reason)
-      : `原因：${result && result.reason}`;
-    logWarn(`预览密钥轮换失败：${String(warning).replace(/\n/g, ' ')}`);
-  } catch (err) {
-    logWarn(`预览密钥轮换抛错：${describeError(err)}`);
-  }
+  const where = result && result.file ? `${result.file}：` : '';
+  throw new Error(`预览密钥轮换失败，拒绝启动 Next（${where}${(result && result.reason) || '未知'}）`);
 }
 
 // ── 进程内起 Next（换掉的所有 Electron 面都在这里）────────────────────────────
