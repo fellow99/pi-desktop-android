@@ -16,8 +16,8 @@
 | --- | --- |
 | Edition | **Android Edition** (`pi-desktop-android`) |
 | Display name / application ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid` (finalized 2026-10-24; the display name matches the `pi-desktop` / `…Ark` brand — only the package name carries "Android") |
-| Version / versionCode | **`0.24.1` / `2401`*** (debug 503,405,865 B and release 493,071,207 B APKs built this round, versionCode 2401 asserted by the release manifest; payload `pi-web 0.24.1` / `next 16.5.1` / `pi 1.11.0`; **basic functions device-verified on a real device (Xiaomi M2105K81C / Android 13): DeepSeek API key, sandbox workspace, text chat, vision image chat (a generated red-circle PNG recognised correctly), and the tool chain (write + `uname -a` aarch64 Toybox + node `v26.13.0` + git `2.56.0`)** — the v0.15.0 round was device-verified on MIX / Android 8.0.0: install, launch, WebView UI, version badge `web 0.15.0 · pi 1.5.0`, passwordless loopback auth, DeepSeek key, sandbox workspace, text chat, vision image chat (DeepSeek V4.1 Flash), tool chain — bash `pwd`/write/read/`grep`/`ls` plus built-in git `init`/`add`/`commit`/`log`) |
-| Upstream baseline | `pi` **v1.11.0** + `pi-web` **v0.24.1** (seven idempotent, reversible patches under `patches/v0.24.1/`) |
+| Version / versionCode | **`0.25.0` / `2500`*** (debug 503,997,233 B and release 493,662,567 B APKs built this round, versionCode 2500 asserted by the release manifest; payload `pi-web 0.25.0` / `next 16.5.1` / `pi 1.11.0`; **real-device basic functions were verified in an earlier round (Xiaomi M2105K81C / Android 13): DeepSeek API key, sandbox workspace, text chat, vision image chat, and the tool chain (write + `uname -a` aarch64 Toybox + node `v26.13.0` + git `2.56.0`); this round is pending real-device verification** — the v0.15.0 round was device-verified on MIX / Android 8.0.0: install, launch, WebView UI, version badge `web 0.15.0 · pi 1.5.0`, passwordless loopback auth, DeepSeek key, sandbox workspace, text chat, vision image chat (DeepSeek V4.1 Flash), tool chain — bash `pwd`/write/read/`grep`/`ls` plus built-in git `init`/`add`/`commit`/`log`) |
+| Upstream baseline | `pi` **v1.11.0** + `pi-web` **v0.25.0** (seven idempotent, reversible patches under `patches/v0.25.0/`) |
 | Backend | `io.github.fellow99:node-bridge` **0.2.0** (JNI direct-call host bridge) + a **provisioned** aosp-node-runtime engine `libnode.so` **v26.13.0** (`--with-intl=small-icu`; see *Engine note* below), in-process via `dlopen` + `node::Start` |
 | Frontend | System WebView loading `http://127.0.0.1:<random-port>/` (same-origin HTTP + SSE; loopback is a secure context) |
 | ABI | **`arm64-v8a` only** (the engine ships a single ABI) |
@@ -110,7 +110,7 @@ pi-desktop-android/
 │   ├── skills/android-runtime-capabilities/
 │   ├── config/{settings.json,mcp.json}
 │   └── jitless/                             # pure-JS compatibility layer, activated only if WebAssembly is absent
-├── patches/v0.24.1/                         # seven idempotent pi-web patches (0000–0008; 0006 merged into 0005, 0007 retired)
+├── patches/v0.25.0/                         # seven idempotent pi-web patches (0000–0008; 0006 merged into 0005, 0007 retired)
 ├── scripts/                                 # assemble-payload · crop-rules · provision-engine/pty · devtest · sync
 ├── docs/                                    # 000 plan · capability inventory · device records · privacy draft
 ├── specs/                                   # 1NN module specs
@@ -126,7 +126,7 @@ pi-desktop-android/
 |---|---|---|
 | **pi（agent 内核）** | TypeScript 扩展（`ExtensionAPI`：工具/命令/事件/provider）、Skills、prompt 模板、主题、Pi Packages、MCP —— 从 `~/.pi/agent/` 与 `.pi/` 加载，项目信任门控 | 上游 |
 | **pi-web（浏览器 UI）** | 进程内复用 pi 扩展系统，另加三个集成钩子：web 卡片（ADR 0008）、会话行右键菜单、会话保活注册表 | 上游 |
-| **本壳** | 插件 = 带 `PiDesktop` manifest 标识的普通 npm/git 包：一个 Node 入口 + 可选自包含 UI 模块（沙箱 iframe）+ 声明式设置分区。槽位来自**一条上游补丁**（`patches/v0.24.1/0000-plugin-platform.patch`，`P014-1`）：右面板标签页、动态注册设置分区、同源 `/api/platform-plugins/*` + SSE | 本工作区 |
+| **本壳** | 插件 = 带 `PiDesktop` manifest 标识的普通 npm/git 包：一个 Node 入口 + 可选自包含 UI 模块（沙箱 iframe）+ 声明式设置分区。槽位来自**一条上游补丁**（`patches/v0.25.0/0000-plugin-platform.patch`，`P014-1`）：右面板标签页、动态注册设置分区、同源 `/api/platform-plugins/*` + SSE | 本工作区 |
 
 - **三层一句话**：pi = harness 扩展系统（`ExtensionAPI`：工具/命令/provider/事件钩子 + skills/prompts/themes/Pi Packages）；pi-web = 进程内复用该扩展系统 + 唯一自有通道 web cards + 给嵌入方三个钩子；本壳 = `PiDesktop` manifest 路由、npm/git 包、构建期补丁开槽位（右面板标签/设置分区注册表/同源 `/api/platform-plugins/*` + SSE）。
 - 沟通仍守数据面纪律：同源 HTTP 上行、SSE 下行 —— 无 socket、无额外端口。

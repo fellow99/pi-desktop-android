@@ -15,8 +15,8 @@
 | --- | --- |
 | 版别 | **Android Edition**（`pi-desktop-android`） |
 | 应用显示名 / 应用 ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid`（2026-10-24 定稿；显示名与 `pi-desktop` / `…Ark` 品牌口径一致，仅包名带 Android） |
-| 版本 / versionCode | **`0.22.0` / `2200`**（本轮完成 debug 501,637,937 B / release 491,303,275 B APK 构建，载荷 `pi-web 0.22.0` / `next 16.4.6` / `pi 1.9.0`；**本轮已在真机装机并完成基本功能验证（Xiaomi M2105K81C / Android 13）：DeepSeek API Key、沙箱工作区、文本对话、图片分析对话（自绘红圆 PNG 识别正确）、工具链（write + `uname -a` aarch64 Toybox + node `v26.13.0` + git `2.56.0`）** —— v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
-| 上游基线 | `pi` **v1.9.0** + `pi-web` **v0.22.0**（`patches/v0.22.0/` 下 6 条幂等可反向补丁） |
+| 版本 / versionCode | **`0.25.0` / `2500`**（本轮完成 debug 503,997,233 B / release 493,662,567 B APK 构建，载荷 `pi-web 0.25.0` / `next 16.5.1` / `pi 1.11.0`；**本轮已产出 debug / release 双 APK（versionCode 2500 已由 release 清单断言）；真机验证本轮待执行（历史真机记录：Xiaomi M2105K81C / Android 13 曾验证 DeepSeek API Key、沙箱工作区、文本对话、图片分析对话、工具链；v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
+| 上游基线 | `pi` **v1.11.0** + `pi-web` **v0.25.0**（`patches/v0.25.0/` 下 7 条幂等可反向补丁） |
 | 后端 | `io.github.fellow99:node-bridge` **0.2.0**（JNI 直调宿主桥）+ **投放制** aosp-node-runtime 引擎 `libnode.so` **v26.13.0**（`--with-intl=small-icu`，见下方「引擎说明」），进程内 `dlopen` + `node::Start` |
 | 前端 | 系统 WebView 加载 `http://127.0.0.1:<随机端口>/`（同源 HTTP + SSE；loopback 即安全上下文） |
 | ABI | **仅 `arm64-v8a`**（引擎只出单 ABI） |
@@ -105,13 +105,28 @@ pi-desktop-android/
 │   ├── skills/android-runtime-capabilities/
 │   ├── config/{settings.json,mcp.json}
 │   └── jitless/                             # 纯 JS 兼容层，仅当 WebAssembly 不存在时启用
-├── patches/v0.22.0/                         # 6 条幂等 pi-web 补丁（0001–0008；0006 已并入 0005、0007 已退役）
+├── patches/v0.25.0/                         # 6 条幂等 pi-web 补丁（0001–0008；0006 已并入 0005、0007 已退役）
 ├── scripts/                                 # assemble-payload · crop-rules · provision-engine/pty · devtest · sync
 ├── docs/                                    # 000 规划 · 能力清单 · 真机记录 · 隐私草稿
 ├── specs/                                   # 1NN 模块规格
 ├── keystore.properties.sample               # release 签名模板（keystore.properties 已 gitignore）
 └── build.gradle.kts · settings.gradle.kts · gradle/
 ```
+
+## 插件平台（需求 014-plugin-platform）
+
+与 `pi-desktop` 同套契约，本壳也承载**专属插件平台** —— 三层机制各归各位：
+
+| 层 | 机制 | 归属 |
+|---|---|---|
+| **pi（agent 内核）** | TS 扩展（`ExtensionAPI`：工具/命令/事件/provider）、Skills、prompt 模板、主题、Pi Packages、MCP —— 从 `~/.pi/agent/` 与 `.pi/` 加载，项目信任门控 | 上游 |
+| **pi-web（浏览器 UI）** | 进程内复用 pi 扩展系统（`ctx.mode="tui"`），另有唯一自有通道 web 卡片（ADR 0008）与三个嵌入方钩子：会话行右键菜单替换、会话保活注册表、关闭宽限期 | 上游 |
+| **本壳** | 插件 = 带 `PiDesktop` manifest 标识的普通 npm/git 包：一个 Node 入口 + 可选自包含 UI 模块（沙箱 iframe）+ 声明式设置分区。槽位来自**一条上游补丁**（`patches/v0.25.0/0000-plugin-platform.patch`，`P014-1`）：右面板标签页、动态注册设置分区、同源 `/api/platform-plugins/*` + SSE | 本工作区 |
+
+- **三层一句话**：pi = harness 扩展系统；pi-web = 进程内复用该扩展系统 + web cards + 嵌入方钩子；本壳 = `PiDesktop` manifest 路由、npm/git 包、构建期补丁开槽位（同源 `/api/platform-plugins/*` + SSE）。
+- **仅进程内模式**：Android 进程内 Node 无法 fork 子进程 ⇒ `runtime: "isolated"` 降级为进程内 + WARN；权限为声明/展示/日志口径，不硬强制。
+- 插件安装于 `~/.pi-desktop/plugins-install/`，绝不污染 `~/.pi/agent`。
+- **设计与契约**：[`../docs/014-插件机制.md`](../docs/014-插件机制.md) · [`../specs/014-plugin-platform/`](../specs/014-plugin-platform/)。
 
 ## 构建
 
