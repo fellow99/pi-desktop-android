@@ -21,6 +21,16 @@
 | **回退方式** | 在同一阶段反向应用；本工程关停/回退脚本按登记清单处理 |
 | **规格 / 设计** | 父工程 `specs/014-plugin-platform/`、`docs/014-插件机制.md` |
 
+## 0.0 v0.25.0 rebase 记录（2026-12-25）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.25.0`**（`167d493f`）· `pi` tag **`v1.11.0`**（`968e93846b`，与上轮相同） |
+| 生成方式 | 独立 detached worktree @ `v0.25.0`；`v0.24.1` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff HEAD~1 HEAD > patches/v0.25.0/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.24.1→v0.25.0） | 51 提交 / 206 文件：预览密钥双清单轮换且失败中止启动（`0f36ef55`）、Android Back 用 `CloseWatcher`（`#2229`）、打包启动器改进、i18n 懒加载及 UI/性能修复 |
+| 冲突与处置 | `SettingsPanel.tsx`（plugin-platform）、`DirectoryPicker.tsx` / `lib/directory-browser.ts`（选择器补丁）上下文冲突；手工重放保留上游 `useBackToClose` 与 `compareFileNames` 语义，并保留本工程补丁语义；其余补丁带 offset 干净应用 |
+| 验证 | pristine v0.25.0 worktree 顺序 apply 全绿（7/7 或 4/4）；反序 reverse 后 `git status --porcelain` 为空 |
+
 ## 0.0 v0.24.1 rebase 记录（2026-12-24）
 
 | 项 | 内容 |
