@@ -105,7 +105,7 @@ pi-desktop-android/
 │   ├── skills/android-runtime-capabilities/
 │   ├── config/{settings.json,mcp.json}
 │   └── jitless/                             # 纯 JS 兼容层，仅当 WebAssembly 不存在时启用
-├── patches/v0.25.0/                         # 6 条幂等 pi-web 补丁（0001–0008；0006 已并入 0005、0007 已退役）
+├── patches/v0.25.0/                         # 7 条幂等 pi-web 补丁（0001–0008；0006 已并入 0005、0007 已退役）
 ├── scripts/                                 # assemble-payload · crop-rules · provision-engine/pty · devtest · sync
 ├── docs/                                    # 000 规划 · 能力清单 · 真机记录 · 隐私草稿
 ├── specs/                                   # 1NN 模块规格
