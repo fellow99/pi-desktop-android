@@ -15,7 +15,7 @@
 | --- | --- |
 | 版别 | **Android Edition**（`pi-desktop-android`） |
 | 应用显示名 / 应用 ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid`（2026-10-24 定稿；显示名与 `pi-desktop` / `…Ark` 品牌口径一致，仅包名带 Android） |
-| 版本 / versionCode | **`0.25.0` / `2500`**（本轮完成 debug 503,997,233 B / release 493,662,567 B APK 构建，载荷 `pi-web 0.25.0` / `next 16.5.1` / `pi 1.11.0`；**本轮已产出 debug / release 双 APK（versionCode 2500 已由 release 清单断言）；真机验证本轮待执行（历史真机记录：Xiaomi M2105K81C / Android 13 曾验证 DeepSeek API Key、沙箱工作区、文本对话、图片分析对话、工具链；v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
+| 版本 / versionCode | **`0.25.0` / `2500`**（本轮完成 debug 503,997,233 B / release 493,662,567 B APK 构建，载荷 `pi-web 0.25.0` / `next 16.5.1` / `pi 1.11.0`；**本轮已产出 debug / release 双 APK（versionCode 2500 已由 release 清单断言）；**本轮真机验证通过（MIX / Android 8.0.0）：release APK 覆盖安装成功且保留原数据/工作区，版本徽标 `web v0.25.0 · pi v1.11.0`，DeepSeek V4 Pro 实时文本对话收到回复；图片分析本轮未在 UI 复测**（历史真机记录：Xiaomi M2105K81C / Android 13 曾验证 DeepSeek API Key、沙箱工作区、文本对话、图片分析对话、工具链；v0.15.0 轮曾在 MIX / Android 8.0.0 真机验证：安装、启动、WebView UI、版本徽标、loopback 免密、DeepSeek Key、沙箱工作区、文本对话、视觉图片对话（DeepSeek V4.1 Flash）、工具链 —— bash `pwd`/写/读/`grep`/`ls` 与内置 git `init`/`add`/`commit`/`log`） |
 | 上游基线 | `pi` **v1.11.0** + `pi-web` **v0.25.0**（`patches/v0.25.0/` 下 7 条幂等可反向补丁） |
 | 后端 | `io.github.fellow99:node-bridge` **0.2.0**（JNI 直调宿主桥）+ **投放制** aosp-node-runtime 引擎 `libnode.so` **v26.13.0**（`--with-intl=small-icu`，见下方「引擎说明」），进程内 `dlopen` + `node::Start` |
 | 前端 | 系统 WebView 加载 `http://127.0.0.1:<随机端口>/`（同源 HTTP + SSE；loopback 即安全上下文） |
