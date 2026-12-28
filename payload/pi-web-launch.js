@@ -253,7 +253,9 @@ function resolveFreePort(preferred) {
 function rotatePreviewSecrets(payloadRoot) {
   const rotatePath = path.join(payloadRoot, 'bin', 'rotate-preview-secrets.js');
   if (!fs.existsSync(rotatePath)) {
-    throw new Error(`预览密钥轮换脚本缺失：${rotatePath}`);
+    // pi-web v0.26.1 (#2381) 已删除该脚本（改为丢弃 x-prerender-revalidate 头），跳过。
+    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    return;
   }
   const mod = require(rotatePath);
   if (typeof mod.rotatePreviewSecrets !== 'function') {

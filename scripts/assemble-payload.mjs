@@ -55,7 +55,6 @@ const PI_WEB_PATCH_MARKERS = [
   { rel: '.next/server/app/api/terminal/route.js', marker: 'terminal.pty' },
   { rel: '.next/server/app/api/cwd/browse/route.js', marker: 'PI_ANDROID_ROOTS' },
   { rel: '.next/server/app/api/cwd/validate/route.js', marker: 'pi-android-sandbox-alias' },
-  { rel: '.next/server/app/api/sessions/[id]/export/route.js', marker: 'pi-hos-export-runtime-guard' },
   { rel: '.next/server/app/api/cwd/browse/route.js', marker: 'pi-hos-picker-contract' },
   { rel: '.next/server/app/api/host/perm/route.js', marker: 'pi-hos-perm-manual' },
   { rel: '.next/server/app/api/platform-plugins/route.js', marker: 'plugin_host_unavailable' },
