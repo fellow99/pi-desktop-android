@@ -1,6 +1,6 @@
 # patches/ — 上游补丁集
 
-> 当前上游基线：`pi-web` tag **`v0.25.0`**（commit `167d493f`）。
+> 当前上游基线：`pi-web` tag **`v0.26.1`**（commit `5e5d582f`）。
 > **v0.22.0（2026-12-10）**：上游 #1979 把 `~/ ` 判断抽出为 `isHomeRelative()` 并在 `app/api/cwd/validate/route.ts` 导入，致 `0003-cwd-adb-path-alias-normalize` 与 `0005-directory-picker` 的 validate hunk **上下文漂移**（0005 叠加依赖 0003 先落）。处置：detached worktree 按序应用，0003 的 validate 手工重放 —— **采纳上游 `isHomeRelative`**，保留 `if (!requested)` 检查 + adb 别名归一化 + `describePathForms` hint；其余 6 条按新基线重生成（hunk 行号顺移，语义逐字不变）；pristine v0.22.0 上按序 apply 全绿（7/7）+ 反向往返回 pristine 全 PASS；`assemble-payload.mjs` `PI_WEB_PATCH_TAG=v0.22.0`。
 
 ## 0. 已登记补丁 — `P014-1`
@@ -9,7 +9,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `patches/v0.25.0/0000-plugin-platform.patch`（UTF-8 / LF，**与 `pi-desktop` 的同名补丁逐字相同**） |
+| 文件 | `patches/v0.26.1/0000-plugin-platform.patch`（UTF-8 / LF，**与 `pi-desktop` 的同名补丁逐字相同**） |
 | 全局编号 | `P014-1` |
 | 打补丁的上游 | `pi-web` tag **`v0.25.0`**（`167d493f`） |
 | 为什么编号是 `0000-` | 本工程 v0.25.0 目录下已有 `0001`–`0008`；该补丁与它们**无交集**（只新增文件 + 7 处最小插入），但必须先落，故用 `0000` 前缀，避免与既有编号冲突、也不打乱既有补丁的文件名 |

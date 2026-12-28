@@ -249,12 +249,49 @@ function resolveFreePort(preferred) {
   });
 }
 
-// ── 预览密钥轮换（不轮换 = 发布包里固化着可跳闸门的密钥）────────────────────────
+// ── 预览密钥轮换（旧版 pi-web；≥ 0.26.1 由请求头守卫替代）──────────────────────
+/** 读取 payloadRoot 的 pi-web 版本，判断是否 ≥ 0.26.1（上游 #2381 起不再随包轮换脚本）。 */
+function piWebAtLeast0261(root) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(pkg.version || '');
+    if (!m) return false;
+    const major = Number(m[1]);
+    const minor = Number(m[2]);
+    const patch = Number(m[3]);
+    return major > 0 || minor > 26 || (minor === 26 && patch >= 1);
+  } catch (err) {
+    logError(`读取 pi-web 版本失败：${describeError(err)}`);
+    return false;
+  }
+}
+
+/**
+ * 丢弃 `x-prerender-revalidate` 请求头（镜像上游 pi-web v0.26.1 bin/next-server.js #2381）。
+ * 壳走进程内 start-server，不经过上游 bin/next-server.js，故必须自己安装同一 hook。
+ */
+let prerenderHeaderGuardInstalled = false;
+function installPrerenderHeaderGuard() {
+  if (prerenderHeaderGuardInstalled) return;
+  prerenderHeaderGuardInstalled = true;
+  const originalEmit = http.Server.prototype.emit;
+  http.Server.prototype.emit = function (event, request, ...rest) {
+    if ((event === 'request' || event === 'upgrade') && request && request.headers) {
+      delete request.headers['x-prerender-revalidate'];
+    }
+    return originalEmit.call(this, event, request, ...rest);
+  };
+  log('已安装 x-prerender-revalidate 请求头丢弃守卫（进程内 Next 启动路径，#2381）');
+}
+
 function rotatePreviewSecrets(payloadRoot) {
   const rotatePath = path.join(payloadRoot, 'bin', 'rotate-preview-secrets.js');
   if (!fs.existsSync(rotatePath)) {
     // pi-web v0.26.1 (#2381) 已删除该脚本（改为丢弃 x-prerender-revalidate 头），跳过。
-    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过');
+    if (!piWebAtLeast0261(payloadRoot)) {
+      throw new Error(`预览密钥轮换脚本缺失：${rotatePath}（pi-web < 0.26.1 时不允许跳过）`);
+    }
+    log('上游 pi-web 已移除预览密钥轮换脚本（#2381），跳过（进程内请求头守卫已安装）');
     return;
   }
   const mod = require(rotatePath);
@@ -1480,6 +1517,7 @@ async function main() {
     logError(`chdir(${desiredCwd}) 失败：${describeError(err)}（继续用绝对路径，不静默依赖相对路径）`);
   }
 
+  installPrerenderHeaderGuard();
   rotatePreviewSecrets(payloadRoot);
   cleanupLegacyExtensions(payloadRoot);
   materializeAgentResources(payloadRoot);
