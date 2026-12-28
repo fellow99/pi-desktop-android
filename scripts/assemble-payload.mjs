@@ -652,12 +652,14 @@ async function main() {
     // 早期产物未随包 ⇒ 启动日志 WARN 跳过（不轮换 = 发布包里固化着可跳闸门的密钥）。
     // 该文件不受任何补丁触碰，打补丁态/ pristine 态内容一致。
     const rotateSource = path.join(opts.piWeb, 'bin', 'rotate-preview-secrets.js');
-    if (!fs.existsSync(rotateSource)) {
-      throw new AssembleError(`上游缺 bin/rotate-preview-secrets.js：${rotateSource}（v0.12.1 应有；上游结构变化需人工核对 pi-web-launch 的调用契约）`);
+    if (fs.existsSync(rotateSource)) {
+      await fsp.mkdir(path.join(stageRoot, 'bin'), { recursive: true });
+      await fsp.copyFile(rotateSource, path.join(stageRoot, 'bin', 'rotate-preview-secrets.js'));
+      console.log('上游 bin     : bin/rotate-preview-secrets.js → stage（预览密钥轮换随包 ✔）');
+    } else {
+      // pi-web v0.26.1 (#2381) 删除了该脚本（改为丢弃 x-prerender-revalidate 头），无需随包。
+      console.log('上游 bin     : bin/rotate-preview-secrets.js 已由上游移除（#2381），跳过');
     }
-    await fsp.mkdir(path.join(stageRoot, 'bin'), { recursive: true });
-    await fsp.copyFile(rotateSource, path.join(stageRoot, 'bin', 'rotate-preview-secrets.js'));
-    console.log('上游 bin     : bin/rotate-preview-secrets.js → stage（预览密钥轮换随包 ✔）');
 
     // ⑤⁗ node-pty 1.1.0 运行期 JS overlay（111-pty-integration）：
     //   · crop 把 pi-web 声明的 node_modules/node-pty（1.2.0-beta.15）整个裁掉；
