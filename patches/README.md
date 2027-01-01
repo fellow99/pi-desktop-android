@@ -1,6 +1,6 @@
 # patches/ — 上游补丁集
 
-> 当前上游基线：`pi-web` tag **`v0.26.1`**（commit `5e5d582f`）。
+> 当前上游基线：`pi-web` tag **`v0.27.0`**（commit `5b5b6ff0`）。
 > **v0.22.0（2026-12-10）**：上游 #1979 把 `~/ ` 判断抽出为 `isHomeRelative()` 并在 `app/api/cwd/validate/route.ts` 导入，致 `0003-cwd-adb-path-alias-normalize` 与 `0005-directory-picker` 的 validate hunk **上下文漂移**（0005 叠加依赖 0003 先落）。处置：detached worktree 按序应用，0003 的 validate 手工重放 —— **采纳上游 `isHomeRelative`**，保留 `if (!requested)` 检查 + adb 别名归一化 + `describePathForms` hint；其余 6 条按新基线重生成（hunk 行号顺移，语义逐字不变）；pristine v0.22.0 上按序 apply 全绿（7/7）+ 反向往返回 pristine 全 PASS；`assemble-payload.mjs` `PI_WEB_PATCH_TAG=v0.22.0`。
 
 ## 0. 已登记补丁 — `P014-1`
@@ -9,9 +9,9 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `patches/v0.26.1/0000-plugin-platform.patch`（UTF-8 / LF，**与 `pi-desktop` 的同名补丁逐字相同**） |
+| 文件 | `patches/v0.27.0/0000-plugin-platform.patch`（UTF-8 / LF，**与 `pi-desktop` 的同名补丁逐字相同**） |
 | 全局编号 | `P014-1` |
-| 打补丁的上游 | `pi-web` tag **`v0.25.0`**（`167d493f`） |
+| 打补丁的上游 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`） |
 | 为什么编号是 `0000-` | 本工程 v0.25.0 目录下已有 `0001`–`0008`；该补丁与它们**无交集**（只新增文件 + 7 处最小插入），但必须先落，故用 `0000` 前缀，避免与既有编号冲突、也不打乱既有补丁的文件名 |
 | **触发条件** | 需求 `014-plugin-platform`：pi-web 无 UI 插件插槽（ADR 0008 收窄；CONTRIBUTING 拒收 UI slots beyond a web card）。插件平台需要面板标签页槽与**可动态注册**的设置分区 |
 | **实施时机** | 构建期，与其它补丁同一阶段：`prepare-next` / `assemble-payload` 的补丁阶段按文件名排序幂等应用，构建后回退；`../pi-web` 在构建窗口外保持 pristine |
@@ -20,6 +20,16 @@
 | **载荷门禁** | `assemble-payload` 的 `PI_WEB_PATCH_MARKERS` 含 `platform-plugins` —— 补丁「应用了但没进产物」会被拦下 |
 | **回退方式** | 在同一阶段反向应用；本工程关停/回退脚本按登记清单处理 |
 | **规格 / 设计** | 父工程 `specs/014-plugin-platform/`、`docs/014-插件机制.md` |
+
+## 0.0 v0.27.0 rebase 记录（2027-01-01）
+
+| 项 | 内容 |
+|---|---|
+| 上游基线 | `pi-web` tag **`v0.27.0`**（`5b5b6ff0`）· `pi` tag **`v1.12.0`**（`145f6b3a1f`） |
+| 生成方式 | 独立 detached worktree @ `v0.27.0`；`v0.26.1` 补丁逐条 `git apply --reject` → 冲突 hunk 手工重放 → 逐条 commit → `git diff` 导出 `patches/v0.27.0/<同名>.patch`；UTF-8 / LF |
+| 上游变更（v0.26.1→v0.27.0） | 177 提交 / 528 文件：手机远程访问增强、长会话/多任务性能优化、通知增强、远程桌面插件、复制会话到其他项目、项目移动关联新路径、失败重试、法语界面（新增 `lib/i18n/messages/fr.ts`）、双会话 cookie（#2476）、目录选择器键盘导航（#2597）等 |
+| 冲突与处置 | 同 `pi-desktop-ark`（`android-roots` / `adb` 别名变体、Android All-files 权限门）：`DirectoryPicker.tsx` 合并上游键盘导航与可访问性改进、保留根 Tab/无路径输入/权限流；`browse/route.ts` 合并 `isPermissionError`；新法语包 `fr.ts` 补入 `plugins.*` 7 键 + `directoryPicker.*` 6 键 |
+| 验证 | pristine v0.27.0 worktree 顺序 apply 全绿（6/6）；反序 reverse 后 `git status --porcelain` 为空；i18n 七语言包键集/占位符一致 |
 
 ## 0.0 v0.26.1 rebase 记录（2026-12-28）
 
