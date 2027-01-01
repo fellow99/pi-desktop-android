@@ -15,7 +15,7 @@
 | --- | --- |
 | 版别 | **Android Edition**（`pi-desktop-android`） |
 | 应用显示名 / 应用 ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid`（2026-10-24 定稿；显示名与 `pi-desktop` / `…Ark` 品牌口径一致，仅包名带 Android） |
-| 版本 / versionCode | **`0.27.0` / `2700`**（载荷 `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`；本轮构建与容器验证记录见父工程 `logs/20270101-1/`；历史真机曾验证 DeepSeek API Key、沙箱工作区、文本对话、图片分析对话、工具链、进程内会话导出与 Back 分层） |
+| 版本 / versionCode | **`0.27.0` / `2700`**（载荷 `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`，归档 78.1 MiB；本地构建 debug APK 504,564,553 B / release 未签名 APK 494,225,783 B；**已在 Redroid Android 14 arm64 容器验证**：启动、DeepSeek Key、沙箱工作区、文本对话、图片分析（红圆识别）、HTML 导出、终端 PTY supported；`aapt` versionCode 2700 / versionName 0.27.0；runtime/pty/cli 锁值门禁通过 —— 详见父工程 `logs/20270101-1/TEST_REPORT.md`） |
 | 上游基线 | `pi` **v1.12.0** + `pi-web` **v0.27.0**（`patches/v0.27.0/` 下 6 条幂等可反向补丁；会话导出守卫已在 v0.26.1 退役，因上游 pi-web #2311 删除了 CLI-spawn 导出路径） |
 | 后端 | `io.github.fellow99:node-bridge` **0.2.0**（JNI 直调宿主桥）+ **投放制** aosp-node-runtime 引擎 `libnode.so` **v26.13.0**（`--with-intl=small-icu`，见下方「引擎说明」），进程内 `dlopen` + `node::Start` |
 | 前端 | 系统 WebView 加载 `http://127.0.0.1:<随机端口>/`（同源 HTTP + SSE；loopback 即安全上下文） |
@@ -52,7 +52,7 @@
 | 模块 | 规格目录 | 交付物 |
 |---|---|---|
 | `101-runtime-integration` | [`specs/101-runtime-integration-launch-orchestration/`](specs/101-runtime-integration-launch-orchestration/) | Maven 桥接线、归档投放、启动/探活/marker 状态机 |
-| `102-payload-pipeline` | [`specs/102-payload-pipeline-assembly-crop/`](specs/102-payload-pipeline-assembly-crop/) | 补丁 → 构建 → 裁剪 → tar.gz 载荷流水线（归档 74.5 MiB） |
+| `102-payload-pipeline` | [`specs/102-payload-pipeline-assembly-crop/`](specs/102-payload-pipeline-assembly-crop/) | 补丁 → 构建 → 裁剪 → tar.gz 载荷流水线（v0.27.0 归档 78.1 MiB） |
 | `103-webview-shell` | [`specs/103-webview-shell-render-pages/`](specs/103-webview-shell-render-pages/) | WebView 配置、boot/错误页、导航围栏、清历史、Chrome 94 垫片 |
 | `104-host-capabilities` | [`specs/104-host-capabilities-kotlin-impl/`](specs/104-host-capabilities-kotlin-impl/) | Kotlin 宿主桥：facts、权限、SAF 选择器、通知、外链、保活、结构化 `terminal.pty=unsupported` |
 | `105-auth` | [`specs/105-auth-loopback-no-password/`](specs/105-auth-loopback-no-password/) | 只绑 loopback + 免密（WebView 与 Node 同进程，没有 Electron 式 loopback 隔离） |
@@ -79,7 +79,7 @@ pi-desktop-android/
 ├── app/
 │   ├── build.gradle.kts                     # applicationId / 仅 arm64-v8a / 签名（keystore 不入库）
 │   └── src/main/
-│       ├── AndroidManifest.xml              # 4 个权限；singleTask；dataSync 前台服务
+│       ├── AndroidManifest.xml              # 权限含存储/通知；singleTask；dataSync 前台服务
 │       ├── assets/
 │       │   ├── pi-web/pi-web.tar[.gz]       # 载荷归档（构建产物，不入库）
 │       │   └── webview/polyfill-webview.js  # Chrome 94（旧系统 WebView）ES2022/dvh 垫片
@@ -105,7 +105,7 @@ pi-desktop-android/
 │   ├── skills/android-runtime-capabilities/
 │   ├── config/{settings.json,mcp.json}
 │   └── jitless/                             # 纯 JS 兼容层，仅当 WebAssembly 不存在时启用
-├── patches/v0.27.0/                         # 6 条幂等 pi-web 补丁（0001–0008；0004 已于 v0.26.1 退役、0006 已并入 0005、0007 已退役）
+├── patches/v0.27.0/                         # 6 条幂等 pi-web 补丁（0000–0008；0004 已于 v0.26.1 退役、0006 已并入 0005、0007 已退役）
 ├── scripts/                                 # assemble-payload · crop-rules · provision-engine/pty · devtest · sync
 ├── docs/                                    # 000 规划 · 能力清单 · 真机记录 · 隐私草稿
 ├── specs/                                   # 1NN 模块规格
@@ -148,7 +148,7 @@ node scripts/assemble-payload.mjs --apply      # -> app/src/main/assets/pi-web/p
 # 缺该文件时 release 产出未签名包。debug 用调试密钥自动签名。
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`（约 181 MB：引擎 81.5 MB + 载荷 74.5 MiB）。
+产物：`app/build/outputs/apk/debug/app-debug.apk` 与 `app/build/outputs/apk/release/app-release-unsigned.apk`（v0.27.0 本地构建：debug 504,564,553 B / release 494,225,783 B；载荷归档 78.1 MiB）。
 
 ## 品牌化
 
@@ -234,8 +234,7 @@ adb shell am start -n top.fellow99.pi.PiDesktopAndroid/.MainActivity
   `0600`）、会话、文件只在调用你自己配置的模型服务商时离开设备。渠道审核材料草稿：
   [`docs/隐私政策与AI标识-G8G9.md`](docs/隐私政策与AI标识-G8G9.md)。
 - UI 底部常驻「内容由 AI 生成」标识。
-- 清单只申请 4 类权限（`INTERNET`、`ACCESS_NETWORK_STATE`、`POST_NOTIFICATIONS`、
-  `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`）；WebView 远程调试**仅 debug 构建**开启。
+- 清单权限：`INTERNET`、`ACCESS_NETWORK_STATE`、`MANAGE_EXTERNAL_STORAGE`、`READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`（maxSdk=29）、`POST_NOTIFICATIONS`、`FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`；WebView 远程调试**仅 debug 构建**开启。
 
 ## 文档
 

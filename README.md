@@ -16,7 +16,7 @@
 | --- | --- |
 | Edition | **Android Edition** (`pi-desktop-android`) |
 | Display name / application ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid` (finalized 2026-10-24; the display name matches the `pi-desktop` / `…Ark` brand — only the package name carries "Android") |
-| Version / versionCode | **`0.27.0` / `2700`** (payload `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`; build and container verification for this round are recorded under parent `logs/20270101-1/` — earlier rounds also verified device install/launch/WebView UI, passwordless loopback auth, DeepSeek key, sandbox workspace, text chat, vision image chat, tool chain, in-process session export and Back layering) |
+| Version / versionCode | **`0.27.0` / `2700`** (payload `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`, 78.1 MiB archive; local build: debug APK 504,564,553 B, release unsigned APK 494,225,783 B; **verified on Redroid Android 14 arm64** via `tests/android-arm64`: launch, DeepSeek key, sandbox workspace, text chat, image analysis (red circle), HTML export, terminal PTY supported; `aapt` versionCode 2700 / versionName 0.27.0; runtime/pty/cli lock gates passed — see parent `logs/20270101-1/TEST_REPORT.md`) |
 | Upstream baseline | `pi` **v1.12.0** + `pi-web` **v0.27.0** (six idempotent, reversible patches under `patches/v0.27.0/`; the session-export guard was dropped at v0.26.1 because upstream pi-web #2311 removed the CLI-spawn export path) |
 | Backend | `io.github.fellow99:node-bridge` **0.2.0** (JNI direct-call host bridge) + a **provisioned** aosp-node-runtime engine `libnode.so` **v26.13.0** (`--with-intl=small-icu`; see *Engine note* below), in-process via `dlopen` + `node::Start` |
 | Frontend | System WebView loading `http://127.0.0.1:<random-port>/` (same-origin HTTP + SSE; loopback is a secure context) |
@@ -57,7 +57,7 @@ Requirements are organized under `specs/1NN-<name>/` (mirroring the ark numberin
 | Module | Spec directory | Deliverable |
 |---|---|---|
 | `101-runtime-integration` | [`specs/101-runtime-integration-launch-orchestration/`](specs/101-runtime-integration-launch-orchestration/) | Maven bridge wiring, archive provisioning, launch/readiness/marker state machine |
-| `102-payload-pipeline` | [`specs/102-payload-pipeline-assembly-crop/`](specs/102-payload-pipeline-assembly-crop/) | Patch → build → crop → tar.gz payload pipeline (74.5 MiB archive) |
+| `102-payload-pipeline` | [`specs/102-payload-pipeline-assembly-crop/`](specs/102-payload-pipeline-assembly-crop/) | Patch → build → crop → tar.gz payload pipeline (78.1 MiB archive at v0.27.0) |
 | `103-webview-shell` | [`specs/103-webview-shell-render-pages/`](specs/103-webview-shell-render-pages/) | WebView config, boot/error pages, navigation fence, history clearing, Chrome-94 polyfills |
 | `104-host-capabilities` | [`specs/104-host-capabilities-kotlin-impl/`](specs/104-host-capabilities-kotlin-impl/) | Kotlin host bridge: facts, permissions, SAF pickers, notifications, external links, keep-alive, `terminal.pty` capability (node-pty 1.1.0) |
 | `105-auth` | [`specs/105-auth-loopback-no-password/`](specs/105-auth-loopback-no-password/) | Loopback-only bind + no password (WebView and Node share one process; unlike Electron there is no loopback isolation) |
@@ -84,7 +84,7 @@ pi-desktop-android/
 ├── app/
 │   ├── build.gradle.kts                     # applicationId / ABI arm64-v8a / signing (keystore not committed)
 │   └── src/main/
-│       ├── AndroidManifest.xml              # 4 permissions; singleTask; dataSync foreground service
+│       ├── AndroidManifest.xml              # permissions incl. storage/notification; singleTask; dataSync foreground service
 │       ├── assets/
 │       │   ├── pi-web/pi-web.tar[.gz]       # payload archive (built artifact, not committed)
 │       │   └── webview/polyfill-webview.js  # Chrome 94 (old system WebView) ES2022/dvh polyfills
@@ -163,7 +163,7 @@ node scripts/assemble-payload.mjs --apply      # -> app/src/main/assets/pi-web/p
 # without it the release APK is produced unsigned. Debug builds are signed with the debug key.
 ```
 
-Output: `app/build/outputs/apk/debug/app-debug.apk` (~181 MB: engine 81.5 MB + payload 74.5 MiB).
+Output: `app/build/outputs/apk/debug/app-debug.apk` and `app/build/outputs/apk/release/app-release-unsigned.apk` (v0.27.0 local build: debug 504,564,553 B / release 494,225,783 B; payload archive 78.1 MiB).
 
 ## Branding
 
@@ -239,17 +239,19 @@ See [`skills/android-runtime-capabilities/SKILL.md`](payload/skills/android-runt
 
 ## Patches to upstream pi-web
 
-Seven idempotent, reversible patches (auto-applied during payload assembly; the pi-web working tree
+Six idempotent, reversible patches (auto-applied during payload assembly; the pi-web working tree
 is restored to pristine afterwards):
 
 | Patch | Purpose |
 |---|---|
+| `0000-plugin-platform` | Shell plugin-platform slots (right-panel plugin tabs, registry-based Settings sections, `/api/platform-plugins/**`) |
 | `0001-terminal-capability-unsupported` | Surface PTY as a structured capability flag — `supported` only once `libpty_node.so` is real-loaded at boot (no silent degradation into a fake terminal) |
 | `0002-cwd-sandbox-root-from-android-roots` | Resolve the working directory / browser roots from `PI_ANDROID_ROOTS` |
 | `0003-cwd-adb-path-alias-normalize` | Normalize adb/host-style path aliases to sandbox-relative paths |
-| `0004-session-export-runtime-identity-guard` | Route session export through the in-process fallback when the runtime identity (`app_process`) cannot spawn Node |
 | `0005-directory-picker` | Workspace-root tabs + the directory-picker contract fed by host roots (no hardcoded paths in the UI); also splits `EACCES`/`EPERM` from `ENOENT` → HTTP 403 + `canRequest`, with `POST /api/host/perm` driving the system permission dialog (`0006` was merged into this file at v0.17.0) |
 | `0008-system-back` | Forwards the system back gesture to `pi-back` instead of exiting the app |
+
+> `0004-session-export-runtime-identity-guard` was retired at v0.26.1: upstream pi-web #2311 removed the CLI-spawn export path, so session export always runs in-process.
 
 ## Privacy and compliance
 
@@ -258,9 +260,7 @@ is restored to pristine afterwards):
   the model-provider requests you configure. Draft (for channel review):
   [`docs/隐私政策与AI标识-G8G9.md`](docs/隐私政策与AI标识-G8G9.md).
 - The "AI-generated content" label is permanently shown at the bottom of the UI.
-- The manifest requests four permissions only (`INTERNET`, `ACCESS_NETWORK_STATE`,
-  `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`); WebView remote
-  debugging is enabled in **debug builds only**.
+- The manifest requests `INTERNET`, `ACCESS_NETWORK_STATE`, `MANAGE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE` (maxSdk=29), `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC`; WebView remote debugging is enabled in **debug builds only**.
 
 ## Documentation
 
