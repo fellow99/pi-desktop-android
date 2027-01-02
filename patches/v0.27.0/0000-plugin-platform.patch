@@ -373,19 +373,20 @@ index 00000000..cd796ab0
 +  return error instanceof Error ? error.message : String(error);
 +}
 diff --git a/components/AppShell.tsx b/components/AppShell.tsx
-index 3ece37f9..450fddc2 100644
+index 3ece37f9..b7d52afe 100644
 --- a/components/AppShell.tsx
 +++ b/components/AppShell.tsx
-@@ -19,6 +19,8 @@ import { showsProjectPlaceholder } from "@/lib/model-onboarding";
+@@ -19,6 +19,9 @@ import { showsProjectPlaceholder } from "@/lib/model-onboarding";
  import type { ChatScrollPosition } from "@/lib/chat-scroll-position";
  import { TabBar, type Tab } from "./TabBar";
  import { LongLivedUiTab } from "./LongLivedUiTab";
 +import { PluginTab } from "./PluginTab";
-+import { closePluginPanelTab, getPluginPanelTabs, pluginIdFromTab, subscribePluginList } from "@/lib/plugin-registry";
++import { PluginPanelsMenu } from "./PluginPanelsMenu";
++import { closePluginPanelTab, getPluginPanelTabs, pluginIdFromTab, reopenPluginPanelTab, subscribePluginList } from "@/lib/plugin-registry";
  import { LONG_LIVED_UI_TAB_PREFIX, type LongLivedUiFeed, type LongLivedUiTab as LongLivedUiTabInfo } from "@/lib/long-lived-ui-feed";
  import { movePanelTab, orderPanelTabs, panelTabAfterClosing } from "@/lib/panel-tab-order";
  import { isAudioPath, isVideoPath } from "@/lib/file-types";
-@@ -136,6 +138,9 @@ const READ_ONLY_TOOL_NAMES = new Set(PRESET_READ_ONLY);
+@@ -136,6 +139,9 @@ const READ_ONLY_TOOL_NAMES = new Set(PRESET_READ_ONLY);
  const TOOL_END_REFRESH_MS = 1000;
  
  /** Panel tab id of the last sub-agent tab, or null when there is none. */
@@ -395,7 +396,7 @@ index 3ece37f9..450fddc2 100644
  const NO_LONG_LIVED_UI_TABS: readonly LongLivedUiTabInfo[] = [];
  const noLongLivedUiTabs = () => NO_LONG_LIVED_UI_TABS;
  const subscribeNowhere = () => () => {};
-@@ -734,6 +739,11 @@ export function AppShell() {
+@@ -734,6 +740,11 @@ export function AppShell() {
    const [panelTabOrder, setPanelTabOrder] = useState<string[]>([]);
    // The main chat's long-lived extension UIs, one tab each while they are open (LongLivedUiTab).
    const [longLivedUiFeed, setLongLivedUiFeed] = useState<LongLivedUiFeed | null>(null);
@@ -407,7 +408,7 @@ index 3ece37f9..450fddc2 100644
    const longLivedTabs = useSyncExternalStore(
      longLivedUiFeed?.subscribe ?? subscribeNowhere,
      longLivedUiFeed?.getTabs ?? noLongLivedUiTabs,
-@@ -764,6 +774,13 @@ export function AppShell() {
+@@ -764,6 +775,13 @@ export function AppShell() {
        filePath: tab.label || translate("chat.extensionPanel"),
        kind: "extension" as const,
      })),
@@ -421,12 +422,25 @@ index 3ece37f9..450fddc2 100644
    ], panelTabOrder);
    // A closed tab leaves the saved order, so reopening it appends it like any new tab.
    // A key that changes only with the ids, in JSON: a file tab's id holds its path, and a
-@@ -1795,6 +1812,14 @@ export function AppShell() {
+@@ -1788,6 +1806,12 @@ export function AppShell() {
+     if (!next) setRightPanelOpen(false);
+   }, [longLivedTabIds, isMobile, panelStripIds]);
+ 
++  const handleOpenPluginPanel = useCallback((tab: { id: string; pluginId: string }) => {
++    reopenPluginPanelTab(tab.pluginId);
++    setActiveFileTabId(tab.id);
++    setRightPanelOpen(true);
++  }, []);
++
+   const handleCloseFileTab = useCallback((tabId: string) => {
+     // A long-lived UI closes itself: its card is cancelled, or its TUI gets Esc, and its tab
+     // goes once the UI is gone.
+@@ -1795,6 +1819,14 @@ export function AppShell() {
        longLivedUiFeed?.close(tabId.slice(LONG_LIVED_UI_TAB_PREFIX.length));
        return;
      }
-+    // A platform plugin's panel closes for this page; the plugin keeps running, and a reload
-+    // brings the tab back (requirement 014 has no "remember closed" state).
++    // A platform plugin's panel closes for this page; the plugin keeps running, and the
++    // right-panel "Plugins" menu (or a reload) brings the tab back (requirement 014).
 +    const pluginId = pluginIdFromTab(tabId);
 +    if (pluginId !== null) {
 +      closePluginPanelTab(pluginId);
@@ -436,7 +450,7 @@ index 3ece37f9..450fddc2 100644
      if (terminalTabs.some((tab) => tab.id === tabId)) {
        setTerminalTabs((tabs) => tabs.map((tab) => tab.id === tabId && !tab.closing ? { ...tab, closing: "close" } : tab));
        return;
-@@ -2052,6 +2077,8 @@ export function AppShell() {
+@@ -2052,6 +2084,8 @@ export function AppShell() {
    // Subagent work tabs: like files, only the active one is mounted.
    const activeAgentTab = agentTabs.find((tab) => `agent:${tab.sessionId}` === activeFileTabId) ?? null;
    const activeLongLivedTab = longLivedTabs.find((tab) => tab.id === activeFileTabId) ?? null;
@@ -445,7 +459,15 @@ index 3ece37f9..450fddc2 100644
    const activeCwdName = activeCwd ? getFileName(activeCwd) || activeCwd : null;
    const windowTitle = activeCwdName ? `${activeCwdName} - Pi Web` : "Pi Web";
  
-@@ -3547,7 +3574,7 @@ export function AppShell() {
+@@ -3475,6 +3509,7 @@ export function AppShell() {
+               onReorderTab={(source, target, after) => setPanelTabOrder(movePanelTab(panelTabs.map((tab) => tab.id), source, target, after))}
+             />
+           </div>
++          <PluginPanelsMenu activeTabId={activeFileTabId} onOpen={handleOpenPluginPanel} />
+           <button
+             type="button"
+             className="right-panel-header-button file-panel-expand-button"
+@@ -3547,7 +3582,7 @@ export function AppShell() {
                </div>
              );
            })}
@@ -454,7 +476,7 @@ index 3ece37f9..450fddc2 100644
              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-dim)", fontSize: 12 }}>
                 {translate("files.noneOpen")}
              </div>
-@@ -3567,6 +3594,15 @@ export function AppShell() {
+@@ -3567,6 +3602,15 @@ export function AppShell() {
            {activeLongLivedTab && longLivedUiFeed && (
              <LongLivedUiTab key={activeLongLivedTab.id} feed={longLivedUiFeed} requestId={activeLongLivedTab.requestId} />
            )}
@@ -470,6 +492,179 @@ index 3ece37f9..450fddc2 100644
            {activeAgentTab && (
              <SessionChatPanel
                key={activeAgentTab.sessionId}
+diff --git a/components/PluginPanelsMenu.tsx b/components/PluginPanelsMenu.tsx
+new file mode 100644
+index 00000000..d05a0816
+--- /dev/null
++++ b/components/PluginPanelsMenu.tsx
+@@ -0,0 +1,167 @@
++"use client";
++
++import { useEffect, useRef, useState, useSyncExternalStore } from "react";
++import { useI18n } from "@/hooks/useI18n";
++import {
++  getAvailablePluginPanelTabs,
++  type PluginPanelTab,
++  subscribePluginList,
++} from "@/lib/plugin-registry";
++
++const NO_PLUGIN_PANEL_TABS: readonly PluginPanelTab[] = [];
++const noPluginPanelTabs = () => NO_PLUGIN_PANEL_TABS;
++
++/**
++ * Right-panel "Plugins" menu (requirement 014, second round).
++ *
++ * A plugin panel tab that the person closed stays closed for this page (it is not persisted), and
++ * reloading the page used to be the only way to bring it back. This menu lists every enabled plugin
++ * that declared the `panel` slot and opens the chosen one again, selecting its `plugin:<id>` tab.
++ * Nothing is rendered when there is no such plugin, so a page without plugin panels looks exactly
++ * as before.
++ */
++export function PluginPanelsMenu({
++  activeTabId,
++  onOpen,
++}: {
++  activeTabId: string | null;
++  onOpen: (tab: PluginPanelTab) => void;
++}) {
++  const { t } = useI18n();
++  const tabs = useSyncExternalStore(
++    subscribePluginList,
++    getAvailablePluginPanelTabs,
++    noPluginPanelTabs,
++  );
++  const [open, setOpen] = useState(false);
++  const rootRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    if (!open) return;
++    const onPointerDown = (event: PointerEvent) => {
++      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
++    };
++    const onKeyDown = (event: KeyboardEvent) => {
++      if (event.key === "Escape") setOpen(false);
++    };
++    document.addEventListener("pointerdown", onPointerDown);
++    document.addEventListener("keydown", onKeyDown);
++    return () => {
++      document.removeEventListener("pointerdown", onPointerDown);
++      document.removeEventListener("keydown", onKeyDown);
++    };
++  }, [open]);
++
++  useEffect(() => {
++    if (tabs.length === 0) setOpen(false);
++  }, [tabs.length]);
++
++  if (tabs.length === 0) return null;
++
++  return (
++    <div ref={rootRef} style={{ position: "relative", flexShrink: 0 }}>
++      <button
++        type="button"
++        className="right-panel-header-button"
++        aria-haspopup="menu"
++        aria-expanded={open}
++        title={t("plugins.panels.menu")}
++        aria-label={t("plugins.panels.menu")}
++        onClick={() => setOpen((current) => !current)}
++        style={{
++          display: "flex",
++          alignItems: "center",
++          justifyContent: "center",
++          width: 28,
++          height: 28,
++          padding: 0,
++          margin: "0 2px",
++          background: open ? "var(--bg-selected)" : "none",
++          border: "none",
++          borderRadius: 4,
++          color: open ? "var(--text)" : "var(--text-muted)",
++          cursor: "pointer",
++          fontSize: 12,
++        }}
++      >
++        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
++          <path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z" />
++        </svg>
++      </button>
++      {open && (
++        <div
++          role="menu"
++          style={{
++            position: "absolute",
++            top: "calc(100% + 4px)",
++            right: 0,
++            zIndex: 50,
++            minWidth: 220,
++            maxWidth: 320,
++            padding: 4,
++            background: "var(--bg-panel)",
++            border: "1px solid var(--border)",
++            borderRadius: 6,
++            boxShadow: "0 6px 20px rgba(0,0,0,0.25)",
++            display: "flex",
++            flexDirection: "column",
++            gap: 2,
++          }}
++        >
++          {tabs.map((tab) => {
++            const active = tab.id === activeTabId;
++            return (
++              <button
++                key={tab.id}
++                type="button"
++                role="menuitem"
++                onClick={() => {
++                  onOpen(tab);
++                  setOpen(false);
++                }}
++                title={tab.label}
++                style={{
++                  display: "flex",
++                  alignItems: "center",
++                  gap: 8,
++                  width: "100%",
++                  padding: "7px 9px",
++                  background: active ? "var(--bg-selected)" : "transparent",
++                  border: "none",
++                  borderRadius: 4,
++                  color: active ? "var(--text)" : "var(--text-muted)",
++                  cursor: "pointer",
++                  fontSize: 12,
++                  textAlign: "left",
++                }}
++                onMouseEnter={(event) => {
++                  if (!active) event.currentTarget.style.background = "var(--bg-hover)";
++                }}
++                onMouseLeave={(event) => {
++                  if (!active) event.currentTarget.style.background = "transparent";
++                }}
++              >
++                <span
++                  aria-hidden="true"
++                  style={{
++                    width: 6,
++                    height: 6,
++                    borderRadius: "50%",
++                    flexShrink: 0,
++                    background: active ? "var(--accent)" : "var(--text-dim)",
++                  }}
++                />
++                <span
++                  dir="auto"
++                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}
++                >
++                  {tab.label}
++                </span>
++              </button>
++            );
++          })}
++        </div>
++      )}
++    </div>
++  );
++}
 diff --git a/components/PluginSettingsSection.tsx b/components/PluginSettingsSection.tsx
 new file mode 100644
 index 00000000..23f04004
@@ -1154,6 +1349,560 @@ index 00000000..a8d9bfc0
 +  }
 +})();
 +</script></body></html>`;
+diff --git a/components/PluginsConfig.tsx b/components/PluginsConfig.tsx
+index b3f71460..4259d31c 100644
+--- a/components/PluginsConfig.tsx
++++ b/components/PluginsConfig.tsx
+@@ -52,8 +52,14 @@ import { itemsToSwitch, projectTrustReloadKey, scopeLabel } from "./settings-ui-
+ import type { Translate } from "@/lib/i18n/types";
+ import { readJsonOrThrow } from "@/lib/fetch-json";
+ import { errorMessage } from "@/lib/errors";
++import {
++  isPluginListItem,
++  refreshPluginList,
++  type PluginListItem,
++} from "@/lib/plugin-registry";
+ 
+ type PluginScope = PluginPackageInfo["scope"];
++type PluginListScope = PluginScope | "platform";
+ type PluginAction = "install" | "remove" | "update" | "disable" | "enable";
+ const PLUGIN_SOURCE_EXAMPLES = ["npm:@scope/pi-plugin", "git:https://github.com/user/repo", "/absolute/path/to/plugin"];
+ 
+@@ -86,6 +92,16 @@ function packageKey(pkg: Pick<PluginPackageInfo, "source" | "scope">): string {
+   return `${pkg.scope}\0${pkg.source}`;
+ }
+ 
++function platformPluginKey(plugin: Pick<PluginListItem, "id">): string {
++  return `platform\0${plugin.id}`;
++}
++
++function platformStatusColor(status: PluginListItem["status"]): string {
++  if (status === "running") return "var(--accent)";
++  if (status === "error") return "var(--danger)";
++  return "var(--text-dim)";
++}
++
+ /**
+  * The packages a scope's group switch would change: those not already in the
+  * requested state. Standalone extensions switch one at a time in their own
+@@ -147,8 +163,9 @@ function versionSummary(pkg: PluginPackageInfo, t: Translate): string {
+   return parts.length ? parts.join(" · ") : t("i18n.unknown");
+ }
+ 
+-/** Where pi installs a package of this scope (`DefaultPackageManager`'s npm and git roots). */
+-function installLocation(scope: PluginScope, cwd: string): string {
++/** Where pi installs a package of this scope (`DefaultPackageManager`'s npm and git roots), or the platform registry. */
++function installLocation(scope: PluginListScope, cwd: string): string {
++  if (scope === "platform") return "~/.pi-desktop/plugins.json";
+   return scope === "project"
+     ? `${shortenPath(cwd)}/.pi/{npm,git}`
+     : "~/.pi/agent/{npm,git}";
+@@ -267,6 +284,7 @@ function AddPluginPanel({
+   source,
+   scope,
+   projectResourcesLoaded,
++  platformAvailable,
+   busy,
+   actionError,
+   onSourceChange,
+@@ -275,15 +293,21 @@ function AddPluginPanel({
+ }: {
+   cwd: string;
+   source: string;
+-  scope: PluginScope;
++  scope: PluginListScope;
+   projectResourcesLoaded: boolean;
++  platformAvailable: boolean;
+   busy: boolean;
+   actionError: string | null;
+   onSourceChange: (value: string) => void;
+-  onScopeChange: (scope: PluginScope) => void;
++  onScopeChange: (scope: PluginListScope) => void;
+   onInstall: () => void;
+ }) {
+   const { t } = useI18n();
++  const unavailableReason = !platformAvailable
++    ? t("plugins.platform.unavailable")
++    : !projectResourcesLoaded
++      ? t("trust.projectScopeUnavailable")
++      : undefined;
+ 
+   return (
+     <ConfigAddSourcePanel
+@@ -309,9 +333,10 @@ function AddPluginPanel({
+           options={[
+             { value: "global", label: scopeLabel("global", t) },
+             { value: "project", label: scopeLabel("project", t), disabled: !projectResourcesLoaded },
++            { value: "platform", label: t("plugins.scope.platform"), disabled: !platformAvailable },
+           ]}
+           path={installLocation(scope, cwd)}
+-          disabledReason={t("trust.projectScopeUnavailable")}
++          disabledReason={unavailableReason}
+           onChange={onScopeChange}
+         />
+       }
+@@ -319,10 +344,10 @@ function AddPluginPanel({
+       inputId="plugin-source"
+       placeholder="npm:@scope/package"
+       value={source}
+-      canSubmit={!busy && Boolean(source.trim())}
++      canSubmit={!busy && Boolean(source.trim()) && (scope !== "platform" || platformAvailable)}
+       normalizeValue={(value) => {
+         const parsed = parsePluginSourceInput(value);
+-        if (parsed.local) onScopeChange("project");
++        if (parsed.local && scope !== "platform") onScopeChange("project");
+         return parsed.source;
+       }}
+       onValueChange={onSourceChange}
+@@ -331,14 +356,19 @@ function AddPluginPanel({
+       examples={PLUGIN_SOURCE_EXAMPLES}
+       error={actionError}
+     >
+-      <ConfigButton
+-        variant="primary"
+-        onClick={onInstall}
+-        disabled={busy || !source.trim()}
+-        className="is-pushed-right"
+-      >
+-        {busy ? t("i18n.installing") : t("i18n.install")}
+-      </ConfigButton>
++      <>
++        <ConfigButton
++          variant="primary"
++          onClick={onInstall}
++          disabled={busy || !source.trim() || (scope === "platform" && !platformAvailable)}
++          className="is-pushed-right"
++        >
++          {busy ? t("i18n.installing") : t("i18n.install")}
++        </ConfigButton>
++        <div style={{ fontSize: 12, color: "var(--text-dim)", lineHeight: 1.5 }}>
++          {scope === "platform" ? t("plugins.platform.installHint") : t("plugins.pi.installHint")}
++        </div>
++      </>
+     </ConfigAddSourcePanel>
+   );
+ }
+@@ -639,6 +669,124 @@ function StandaloneExtensionDetail({
+   );
+ }
+ 
++function PlatformPluginDetail({
++  plugin,
++  busyKey,
++  actionError,
++  actionMessage,
++  onToggle,
++  onRemove,
++}: {
++  plugin: PluginListItem;
++  busyKey: string | null;
++  actionError: string | null;
++  actionMessage: string | null;
++  onToggle: () => void;
++  onRemove: () => void;
++}) {
++  const { t } = useI18n();
++  const key = platformPluginKey(plugin);
++  const busy = (busyKey?.endsWith(key) || busyKey?.startsWith("bulk:")) ?? false;
++  const description = plugin.description?.trim();
++
++  return (
++    <ConfigDetailStack>
++      <div className="config-detail-heading">
++        <ConfigDetailHeader className="is-top-aligned">
++          <ConfigDetailHeaderInfo>
++            <ConfigScopeTag scope="platform">{t("plugins.scope.platform")}</ConfigScopeTag>
++            <span
++              style={{
++                fontSize: 10,
++                padding: "1px 5px",
++                borderRadius: 3,
++                background: "rgba(99,102,241,0.12)",
++                color: "var(--accent)",
++              }}
++            >
++              {t("plugins.platform.badge")}
++            </span>
++            <span
++              style={{
++                fontFamily: "var(--font-mono)",
++                fontSize: 12,
++                color: "var(--text)",
++                overflow: "hidden",
++                textOverflow: "ellipsis",
++                whiteSpace: "nowrap",
++              }}
++            >
++              {plugin.name}
++            </span>
++          </ConfigDetailHeaderInfo>
++          <ConfigDetailActions>
++            <ConfigButton
++              variant="danger"
++              size="small"
++              onClick={onRemove}
++              disabled={busy}
++            >
++              {busyKey === `remove:${key}` ? t("i18n.removing") : t("i18n.remove")}
++            </ConfigButton>
++            <ConfigSwitch
++              checked={plugin.enabled}
++              loading={busy}
++              onChange={onToggle}
++              label={plugin.enabled ? t("i18n.disablePackage") : t("i18n.enablePackage")}
++            />
++          </ConfigDetailActions>
++        </ConfigDetailHeader>
++      </div>
++
++      <ConfigDetailGrid>
++        {description && (
++          <ConfigDetailGridRow label={t("i18n.description")}>
++            {description}
++          </ConfigDetailGridRow>
++        )}
++        <ConfigDetailGridRow
++          label={t("i18n.status")}
++          tone="plain"
++          style={{ color: platformStatusColor(plugin.status) }}
++        >
++          {t(`plugins.platformStatus.${plugin.status}`)}
++        </ConfigDetailGridRow>
++        <ConfigDetailGridRow label={t("i18n.version")}>
++          {plugin.version}
++        </ConfigDetailGridRow>
++        <ConfigDetailGridRow label={t("plugins.platform.id")} mono>
++          {plugin.id}
++        </ConfigDetailGridRow>
++        <ConfigDetailGridRow label={t("plugins.platform.slots")} mono>
++          {plugin.slots.length > 0 ? plugin.slots.join(", ") : t("i18n.unknown")}
++        </ConfigDetailGridRow>
++        <ConfigDetailGridRow label={t("plugins.platform.permissions")} mono>
++          {plugin.permissions.length > 0 ? plugin.permissions.join(", ") : t("i18n.unknown")}
++        </ConfigDetailGridRow>
++        <ConfigDetailGridRow label={t("plugins.platform.runtime")} mono>
++          {plugin.runtime} / {plugin.mode}
++        </ConfigDetailGridRow>
++      </ConfigDetailGrid>
++
++      {plugin.error && (
++        <div style={{ fontSize: 12, color: "var(--danger)", whiteSpace: "pre-wrap" }}>
++          {plugin.error}
++        </div>
++      )}
++      {actionMessage && (
++        <div style={{ fontSize: 12, color: "var(--success)" }}>
++          {actionMessage}
++        </div>
++      )}
++      {actionError && (
++        <div style={{ fontSize: 12, color: "var(--danger)", whiteSpace: "pre-wrap" }}>
++          {actionError}
++        </div>
++      )}
++    </ConfigDetailStack>
++  );
++}
++
+ export function PluginsConfig({
+   cwd,
+   sessionId,
+@@ -662,12 +810,14 @@ export function PluginsConfig({
+   const [selected, setSelected] = useState<string | null>(() => getLastSettingsSelection("plugins", cwd));
+   const [addMode, setAddMode] = useState(false);
+   const [installSource, setInstallSource] = useState("");
+-  const [installScope, setInstallScope] = useState<PluginScope>("global");
++  const [installScope, setInstallScope] = useState<PluginListScope>("global");
++  const [platformPlugins, setPlatformPlugins] = useState<PluginListItem[]>([]);
++  const [platformAvailable, setPlatformAvailable] = useState(false);
+   const [busyKey, setBusyKey] = useState<string | null>(null);
+   const [actionError, setActionError] = useState<string | null>(null);
+   const [actionMessage, setActionMessage] = useState<string | null>(null);
+   // What the last group switch left undone, shown under that scope's heading.
+-  const [groupStatus, setGroupStatus] = useState<{ scope: PluginScope; error?: string; note?: string } | null>(null);
++  const [groupStatus, setGroupStatus] = useState<{ scope: PluginListScope; error?: string; note?: string } | null>(null);
+   const [updateStatuses, setUpdateStatuses] = useState<Record<string, PluginUpdateResult>>({});
+   const [checkingUpdates, setCheckingUpdates] = useState<Set<string>>(new Set());
+   const [checkingAll, setCheckingAll] = useState(false);
+@@ -678,6 +828,7 @@ export function PluginsConfig({
+   const standaloneExtensions = useMemo(() => data?.standaloneExtensions ?? [], [data?.standaloneExtensions]);
+   const selectedPackage = packages.find((pkg) => packageKey(pkg) === selected) ?? null;
+   const selectedExtension = standaloneExtensions.find((extension) => extensionKey(extension) === selected) ?? null;
++  const selectedPlatform = platformPlugins.find((plugin) => platformPluginKey(plugin) === selected) ?? null;
+   const projectResourcesLoaded = data?.projectResourcesLoaded ?? true;
+ 
+   const groupedPackages = useMemo(() => {
+@@ -691,20 +842,41 @@ export function PluginsConfig({
+     setError(null);
+     setGroupStatus(null);
+     try {
+-      const res = await fetch(`/api/plugins?cwd=${encodeURIComponent(cwd)}`);
++      const [res, platformResponse] = await Promise.all([
++        fetch(`/api/plugins?cwd=${encodeURIComponent(cwd)}`),
++        fetch("/api/platform-plugins", { cache: "no-store" }).catch(() => null),
++      ]);
+       const next = await readJsonOrThrow<PluginsResponse>(res);
++      let nextPlatform: PluginListItem[] = [];
++      let nextPlatformAvailable = false;
++      if (platformResponse?.ok) {
++        const payload: unknown = await platformResponse.json().catch(() => null);
++        if (payload !== null && typeof payload === "object" && Array.isArray((payload as { plugins?: unknown }).plugins)) {
++          nextPlatform = (payload as { plugins: unknown[] }).plugins.filter(isPluginListItem);
++          nextPlatformAvailable = true;
++        }
++      }
+       setData(next);
+-      setAddMode((current) => (next.packages.length === 0 && next.standaloneExtensions.length === 0) || current);
++      setPlatformPlugins(nextPlatform);
++      setPlatformAvailable(nextPlatformAvailable);
++      setAddMode((current) => (
++        next.packages.length === 0
++        && next.standaloneExtensions.length === 0
++        && nextPlatform.length === 0
++      ) || current);
+       setSelected((current) => {
+         if (current && (
+           next.packages.some((pkg) => packageKey(pkg) === current)
+           || next.standaloneExtensions.some((extension) => extensionKey(extension) === current)
++          || nextPlatform.some((plugin) => platformPluginKey(plugin) === current)
+         )) return current;
+         return next.packages[0]
+           ? packageKey(next.packages[0])
+           : next.standaloneExtensions[0]
+             ? extensionKey(next.standaloneExtensions[0])
+-            : null;
++            : nextPlatform[0]
++              ? platformPluginKey(nextPlatform[0])
++              : null;
+       });
+     } catch (err) {
+       setError(errorMessage(err));
+@@ -873,6 +1045,92 @@ export function PluginsConfig({
+     }
+   }, [cwd, t]);
+ 
++  const togglePlatformPlugin = useCallback(async (plugin: PluginListItem) => {
++    const key = platformPluginKey(plugin);
++    const action = plugin.enabled ? "disable" : "enable";
++    setBusyKey(`${action}:${key}`);
++    setActionError(null);
++    setActionMessage(null);
++    setGroupStatus(null);
++    try {
++      const res = await fetch("/api/platform-plugins", {
++        method: "POST",
++        headers: { "Content-Type": "application/json" },
++        body: JSON.stringify({ action: "setEnabled", id: plugin.id, enabled: !plugin.enabled }),
++      });
++      await readJsonOrThrow<{ ok: boolean }>(res);
++      await refreshPluginList();
++      await loadPlugins();
++      setActionMessage(plugin.enabled ? t("plugins.platform.disabled") : t("plugins.platform.enabled"));
++    } catch (err) {
++      setActionError(errorMessage(err));
++    } finally {
++      setBusyKey(null);
++    }
++  }, [loadPlugins, t]);
++
++  const removePlatformPlugin = useCallback(async (plugin: PluginListItem) => {
++    const key = platformPluginKey(plugin);
++    setBusyKey(`remove:${key}`);
++    setActionError(null);
++    setActionMessage(null);
++    setGroupStatus(null);
++    try {
++      const res = await fetch(`/api/platform-plugins/${encodeURIComponent(plugin.id)}`, { method: "DELETE" });
++      await readJsonOrThrow<{ ok: boolean }>(res);
++      await refreshPluginList();
++      await loadPlugins();
++      setActionMessage(t("plugins.platform.removed"));
++    } catch (err) {
++      setActionError(errorMessage(err));
++    } finally {
++      setBusyKey(null);
++    }
++  }, [loadPlugins, t]);
++
++  const setGroupPlatformPlugins = useCallback(async (groupPlugins: PluginListItem[], enabled: boolean) => {
++    const targets = groupPlugins.filter((plugin) => plugin.enabled !== enabled);
++    if (targets.length === 0) return;
++    setActionError(null);
++    setActionMessage(null);
++    setGroupStatus(null);
++    setBusyKey("bulk:platform");
++    const failures: string[] = [];
++    try {
++      for (const plugin of targets) {
++        const res = await fetch("/api/platform-plugins", {
++          method: "POST",
++          headers: { "Content-Type": "application/json" },
++          body: JSON.stringify({ action: "setEnabled", id: plugin.id, enabled }),
++        });
++        if (!res.ok) {
++          const payload = await res.json().catch(() => null);
++          const reason = payload !== null && typeof payload === "object" && typeof (payload as { error?: unknown }).error === "string"
++            ? String((payload as { error: string }).error)
++            : `HTTP ${res.status}`;
++          failures.push(`${plugin.name}: ${reason}`);
++        }
++      }
++      await refreshPluginList();
++      await loadPlugins();
++      if (failures.length === 0) {
++        setActionMessage(enabled ? t("plugins.platform.enabled") : t("plugins.platform.disabled"));
++      } else {
++        setGroupStatus({
++          scope: "platform",
++          error: [
++            t("plugins.bulkFailed", { count: failures.length, total: targets.length }),
++            ...failures,
++          ].join("\n"),
++        });
++      }
++    } catch (err) {
++      setGroupStatus({ scope: "platform", error: errorMessage(err) });
++    } finally {
++      setBusyKey(null);
++    }
++  }, [loadPlugins, t]);
++
+   // Behaves like the package switch, for every package of one scope: the
+   // confirmation appears in the package detail and the session is reloaded by
+   // hand. Packages the route refuses keep their state and are named under the
+@@ -931,7 +1189,11 @@ export function PluginsConfig({
+     const parsed = parsePluginSourceInput(installSource);
+     const source = parsed.source.trim();
+     if (!source) return;
+-    const scope = parsed.local ? "project" : installScope;
++    const scope: PluginListScope = installScope === "platform"
++      ? "platform"
++      : parsed.local
++        ? "project"
++        : installScope;
+     setInstallSource(source);
+     setInstallScope(scope);
+     const key = `${scope}\0${source}`;
+@@ -940,6 +1202,22 @@ export function PluginsConfig({
+     setActionMessage(null);
+     setGroupStatus(null);
+     try {
++      if (scope === "platform") {
++        const res = await fetch("/api/platform-plugins", {
++          method: "POST",
++          headers: { "Content-Type": "application/json" },
++          body: JSON.stringify({ action: "install", source }),
++        });
++        const payload = await readJsonOrThrow<{ installed?: { id?: string } }>(res);
++        await refreshPluginList();
++        await loadPlugins();
++        const installedId = payload.installed?.id;
++        setSelected(installedId ? platformPluginKey({ id: installedId }) : null);
++        setAddMode(false);
++        setInstallSource("");
++        setActionMessage(t("plugins.platform.installed"));
++        return;
++      }
+       const res = await fetch("/api/plugins", {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+@@ -957,7 +1235,7 @@ export function PluginsConfig({
+     } finally {
+       setBusyKey(null);
+     }
+-  }, [cwd, installScope, installSource, t]);
++  }, [cwd, installScope, installSource, loadPlugins, t]);
+ 
+   const reloadSession = useCallback(async () => {
+     if (!sessionId) return;
+@@ -1000,7 +1278,7 @@ export function PluginsConfig({
+                 <div className="config-sidebar-message is-error">
+                   {error}
+                 </div>
+-              ) : packages.length === 0 && standaloneExtensions.length === 0 ? (
++              ) : packages.length === 0 && standaloneExtensions.length === 0 && platformPlugins.length === 0 ? (
+                 <div className="config-sidebar-message is-empty">
+                   {t("i18n.noPlugins")}
+                 </div>
+@@ -1084,6 +1362,53 @@ export function PluginsConfig({
+                       </div>
+                     );
+                   })}
++                  {platformPlugins.length > 0 && (() => {
++                    const enabledCount = platformPlugins.filter((plugin) => plugin.enabled).length;
++                    const allEnabled = enabledCount === platformPlugins.length;
++                    return (
++                      <div className="config-sidebar-group">
++                        <ConfigSidebarGroupLabel
++                          aside={
++                            <ConfigSidebarGroupSwitch
++                              enabled={enabledCount}
++                              total={platformPlugins.length}
++                              disabled={footerBusy}
++                              loading={busyKey === "bulk:platform"}
++                              label={t(allEnabled ? "plugins.groupSwitchOn" : "plugins.groupSwitchOff", { group: t("plugins.scope.platform") })}
++                              onChange={(enabled) => void setGroupPlatformPlugins(platformPlugins, enabled)}
++                            />
++                          }
++                        >
++                          {t("plugins.scope.platform")}
++                        </ConfigSidebarGroupLabel>
++                        {groupStatus?.scope === "platform" && (
++                          <ConfigSidebarGroupStatus error={groupStatus.error} note={groupStatus.note} />
++                        )}
++                        {platformPlugins.map((plugin) => {
++                          const key = platformPluginKey(plugin);
++                          const isSelected = !addMode && selected === key;
++                          return (
++                            <ConfigSidebarItem
++                              key={key}
++                              active={isSelected}
++                              title={plugin.description ? `${plugin.name}\n${plugin.description}` : plugin.name}
++                              onClick={() => {
++                                setSelected(key);
++                                setAddMode(false);
++                                setActionError(null);
++                                setActionMessage(null);
++                              }}
++                            >
++                              <ConfigStatusDot active={plugin.enabled} color={platformStatusColor(plugin.status)} />
++                              <ConfigSidebarText className={`is-grow${plugin.enabled ? "" : " is-muted"}`}>
++                                {plugin.name}
++                              </ConfigSidebarText>
++                            </ConfigSidebarItem>
++                          );
++                        })}
++                      </div>
++                    );
++                  })()}
+                 </>
+               )}
+             </ConfigSidebarList>
+@@ -1107,13 +1432,23 @@ export function PluginsConfig({
+                 source={installSource}
+                 scope={installScope}
+                 projectResourcesLoaded={projectResourcesLoaded}
++                platformAvailable={platformAvailable}
+                 busy={addBusy}
+                 actionError={actionError}
+                 onSourceChange={setInstallSource}
+                 onScopeChange={setInstallScope}
+                 onInstall={installPlugin}
+               />
+-            ) : loading ? null : selectedExtension ? (
++            ) : loading ? null : selectedPlatform ? (
++              <PlatformPluginDetail
++                plugin={selectedPlatform}
++                busyKey={busyKey}
++                actionError={actionError}
++                actionMessage={actionMessage}
++                onToggle={() => void togglePlatformPlugin(selectedPlatform)}
++                onRemove={() => void removePlatformPlugin(selectedPlatform)}
++              />
++            ) : selectedExtension ? (
+               <StandaloneExtensionDetail
+                 extension={selectedExtension}
+                 busyKey={busyKey}
 diff --git a/components/SettingsPanel.tsx b/components/SettingsPanel.tsx
 index 314bb15e..f4f9d799 100644
 --- a/components/SettingsPanel.tsx
@@ -1265,7 +2014,7 @@ index fb8ded08..515ba180 100644
    sourceSessionId?: string | null;
    initialDisplayMode?: FileViewerDisplayMode;
 diff --git a/lib/i18n/messages/ar.ts b/lib/i18n/messages/ar.ts
-index 5d3fc706..571fd6a1 100644
+index 5d3fc706..4ec00da8 100644
 --- a/lib/i18n/messages/ar.ts
 +++ b/lib/i18n/messages/ar.ts
 @@ -82,6 +82,13 @@ export const arLocale: LocalePlugin = {
@@ -1282,8 +2031,32 @@ index 5d3fc706..571fd6a1 100644
      "auth.prompt": "سجّل الدخول للمتابعة",
      "auth.password": "كلمة المرور",
      "auth.showPassword": "إظهار كلمة المرور",
+@@ -117,6 +124,23 @@ export const arLocale: LocalePlugin = {
+     "plugins.status.disabled": "معطّلة",
+     "plugins.diagnostic": "تشخيص واحد",
+     "plugins.diagnostics": "التشخيصات: {count}",
++    "plugins.scope.platform": "المنصة",
++    "plugins.panels.menu": "المكوّنات الإضافية",
++    "plugins.platform.badge": "مكوّن منصة",
++    "plugins.platform.installHint": "ثبّت مكوّن منصة Pi Desktop (حزمة تحمل بيان PiDesktop) وسجّله في ~/.pi-desktop/plugins.json.",
++    "plugins.pi.installHint": "هل تثبّت مكوّن منصة Pi Desktop؟ اختر «المنصة» أعلاه.",
++    "plugins.platform.unavailable": "مضيف مكوّنات Pi Desktop غير متاح في هذه النافذة.",
++    "plugins.platform.id": "معرّف المكوّن",
++    "plugins.platform.slots": "الفتحات",
++    "plugins.platform.permissions": "الصلاحيات",
++    "plugins.platform.runtime": "وضع التشغيل",
++    "plugins.platformStatus.running": "يعمل",
++    "plugins.platformStatus.stopped": "متوقف",
++    "plugins.platformStatus.error": "خطأ",
++    "plugins.platform.installed": "تم تثبيت مكوّن المنصة.",
++    "plugins.platform.removed": "تمت إزالة مكوّن المنصة.",
++    "plugins.platform.enabled": "تم تفعيل مكوّن المنصة.",
++    "plugins.platform.disabled": "تم تعطيل مكوّن المنصة.",
+     "config.source": "المصدر",
+     "config.examples": "أمثلة",
+     "config.name": "الاسم",
 diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
-index f812c47f..2c05a54a 100644
+index f812c47f..69842edb 100644
 --- a/lib/i18n/messages/en.ts
 +++ b/lib/i18n/messages/en.ts
 @@ -82,6 +82,13 @@ export const enMessages = {
@@ -1300,8 +2073,32 @@ index f812c47f..2c05a54a 100644
    "auth.prompt": "Sign in to continue",
    "auth.password": "Password",
    "auth.showPassword": "Show password",
+@@ -117,6 +124,23 @@ export const enMessages = {
+   "plugins.status.disabled": "disabled",
+   "plugins.diagnostic": "1 diagnostic",
+   "plugins.diagnostics": "{count} diagnostics",
++  "plugins.scope.platform": "platform",
++  "plugins.panels.menu": "Plugins",
++  "plugins.platform.badge": "platform plugin",
++  "plugins.platform.installHint": "Installs a Pi Desktop platform plugin (a package with a PiDesktop manifest) and registers it in ~/.pi-desktop/plugins.json.",
++  "plugins.pi.installHint": "Installing a Pi Desktop platform plugin? Choose the platform scope above.",
++  "plugins.platform.unavailable": "The Pi Desktop plugin host is not available in this window.",
++  "plugins.platform.id": "Plugin ID",
++  "plugins.platform.slots": "Slots",
++  "plugins.platform.permissions": "Permissions",
++  "plugins.platform.runtime": "Runtime / mode",
++  "plugins.platformStatus.running": "running",
++  "plugins.platformStatus.stopped": "stopped",
++  "plugins.platformStatus.error": "error",
++  "plugins.platform.installed": "Platform plugin installed.",
++  "plugins.platform.removed": "Platform plugin removed.",
++  "plugins.platform.enabled": "Platform plugin enabled.",
++  "plugins.platform.disabled": "Platform plugin disabled.",
+   "config.source": "Source",
+   "config.examples": "Examples",
+   "config.name": "Name",
 diff --git a/lib/i18n/messages/fr.ts b/lib/i18n/messages/fr.ts
-index 84808434..3ca09887 100644
+index 84808434..5db6654f 100644
 --- a/lib/i18n/messages/fr.ts
 +++ b/lib/i18n/messages/fr.ts
 @@ -82,6 +82,13 @@ export const frLocale: LocalePlugin = {
@@ -1318,8 +2115,32 @@ index 84808434..3ca09887 100644
      "auth.prompt": "Connectez-vous pour continuer",
      "auth.password": "Mot de passe",
      "auth.showPassword": "Afficher le mot de passe",
+@@ -117,6 +124,23 @@ export const frLocale: LocalePlugin = {
+     "plugins.status.disabled": "désactivé",
+     "plugins.diagnostic": "1 diagnostic",
+     "plugins.diagnostics": "{count} diagnostics",
++    "plugins.scope.platform": "plateforme",
++    "plugins.panels.menu": "Plugins",
++    "plugins.platform.badge": "plugin de plateforme",
++    "plugins.platform.installHint": "Installe un plugin de plateforme Pi Desktop (un paquet avec un manifeste PiDesktop) et l’enregistre dans ~/.pi-desktop/plugins.json.",
++    "plugins.pi.installHint": "Vous installez un plugin de plateforme Pi Desktop ? Choisissez la portée « plateforme » ci-dessus.",
++    "plugins.platform.unavailable": "L’hôte de plugins Pi Desktop n’est pas disponible dans cette fenêtre.",
++    "plugins.platform.id": "ID du plugin",
++    "plugins.platform.slots": "Emplacements",
++    "plugins.platform.permissions": "Autorisations",
++    "plugins.platform.runtime": "Mode d’exécution",
++    "plugins.platformStatus.running": "en cours",
++    "plugins.platformStatus.stopped": "arrêté",
++    "plugins.platformStatus.error": "erreur",
++    "plugins.platform.installed": "Plugin de plateforme installé.",
++    "plugins.platform.removed": "Plugin de plateforme supprimé.",
++    "plugins.platform.enabled": "Plugin de plateforme activé.",
++    "plugins.platform.disabled": "Plugin de plateforme désactivé.",
+     "config.source": "Source",
+     "config.examples": "Exemples",
+     "config.name": "Nom",
 diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
-index b31ae6d4..ec1e1b60 100644
+index b31ae6d4..21c02fcd 100644
 --- a/lib/i18n/messages/ko.ts
 +++ b/lib/i18n/messages/ko.ts
 @@ -82,6 +82,13 @@ export const koLocale: LocalePlugin = {
@@ -1336,8 +2157,32 @@ index b31ae6d4..ec1e1b60 100644
      "auth.prompt": "계속하려면 로그인하세요",
      "auth.password": "비밀번호",
      "auth.showPassword": "비밀번호 표시",
+@@ -117,6 +124,23 @@ export const koLocale: LocalePlugin = {
+     "plugins.status.disabled": "꺼짐",
+     "plugins.diagnostic": "진단 알림 1건",
+     "plugins.diagnostics": "진단 알림 {count}건",
++    "plugins.scope.platform": "플랫폼",
++    "plugins.panels.menu": "플러그인",
++    "plugins.platform.badge": "플랫폼 플러그인",
++    "plugins.platform.installHint": "Pi Desktop 플랫폼 플러그인(PiDesktop manifest 포함)을 설치하고 ~/.pi-desktop/plugins.json에 등록합니다.",
++    "plugins.pi.installHint": "Pi Desktop 플랫폼 플러그인이라면 위에서 「플랫폼」을 선택하세요.",
++    "plugins.platform.unavailable": "현재 창에서 Pi Desktop 플러그인 호스트를 사용할 수 없습니다.",
++    "plugins.platform.id": "플러그인 ID",
++    "plugins.platform.slots": "슬롯",
++    "plugins.platform.permissions": "권한",
++    "plugins.platform.runtime": "실행 모드",
++    "plugins.platformStatus.running": "실행 중",
++    "plugins.platformStatus.stopped": "중지됨",
++    "plugins.platformStatus.error": "오류",
++    "plugins.platform.installed": "플랫폼 플러그인이 설치되었습니다.",
++    "plugins.platform.removed": "플랫폼 플러그인이 제거되었습니다.",
++    "plugins.platform.enabled": "플랫폼 플러그인이 활성화되었습니다.",
++    "plugins.platform.disabled": "플랫폼 플러그인이 비활성화되었습니다.",
+     "config.source": "소스",
+     "config.examples": "예시",
+     "config.name": "이름",
 diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
-index 7d0e1b64..4bb3eba1 100644
+index 7d0e1b64..19807050 100644
 --- a/lib/i18n/messages/ru.ts
 +++ b/lib/i18n/messages/ru.ts
 @@ -82,6 +82,13 @@ export const ruLocale: LocalePlugin = {
@@ -1354,8 +2199,32 @@ index 7d0e1b64..4bb3eba1 100644
      "auth.prompt": "Войдите, чтобы продолжить",
      "auth.password": "Пароль",
      "auth.showPassword": "Показать пароль",
+@@ -117,6 +124,23 @@ export const ruLocale: LocalePlugin = {
+     "plugins.status.disabled": "отключён",
+     "plugins.diagnostic": "1 диагностика",
+     "plugins.diagnostics": "{count} диагностик",
++    "plugins.scope.platform": "платформа",
++    "plugins.panels.menu": "Плагины",
++    "plugins.platform.badge": "плагин платформы",
++    "plugins.platform.installHint": "Установить плагин платформы Pi Desktop (пакет с манифестом PiDesktop) и зарегистрировать его в ~/.pi-desktop/plugins.json.",
++    "plugins.pi.installHint": "Устанавливаете плагин платформы Pi Desktop? Выберите «платформа» выше.",
++    "plugins.platform.unavailable": "Хост плагинов Pi Desktop недоступен в этом окне.",
++    "plugins.platform.id": "ID плагина",
++    "plugins.platform.slots": "Слоты",
++    "plugins.platform.permissions": "Разрешения",
++    "plugins.platform.runtime": "Режим выполнения",
++    "plugins.platformStatus.running": "работает",
++    "plugins.platformStatus.stopped": "остановлен",
++    "plugins.platformStatus.error": "ошибка",
++    "plugins.platform.installed": "Плагин платформы установлен.",
++    "plugins.platform.removed": "Плагин платформы удалён.",
++    "plugins.platform.enabled": "Плагин платформы включён.",
++    "plugins.platform.disabled": "Плагин платформы отключён.",
+     "config.source": "Источник",
+     "config.examples": "Примеры",
+     "config.name": "Имя",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
-index 3c0529c6..6975467c 100644
+index 3c0529c6..2992fa97 100644
 --- a/lib/i18n/messages/zh-CN.ts
 +++ b/lib/i18n/messages/zh-CN.ts
 @@ -82,6 +82,13 @@ export const zhCNLocale: LocalePlugin = {
@@ -1372,8 +2241,32 @@ index 3c0529c6..6975467c 100644
      "auth.prompt": "登录后继续使用",
      "auth.password": "密码",
      "auth.showPassword": "显示密码",
+@@ -117,6 +124,23 @@ export const zhCNLocale: LocalePlugin = {
+     "plugins.status.disabled": "已禁用",
+     "plugins.diagnostic": "1 条诊断",
+     "plugins.diagnostics": "{count} 条诊断",
++    "plugins.scope.platform": "平台",
++    "plugins.panels.menu": "插件",
++    "plugins.platform.badge": "平台插件",
++    "plugins.platform.installHint": "安装 Pi Desktop 平台插件（package.json 含 PiDesktop 标记），注册到 ~/.pi-desktop/plugins.json。",
++    "plugins.pi.installHint": "如果是 Pi Desktop 平台插件，请在上方改选「平台」。",
++    "plugins.platform.unavailable": "当前窗口的 Pi Desktop 插件宿主不可用。",
++    "plugins.platform.id": "插件 ID",
++    "plugins.platform.slots": "槽位",
++    "plugins.platform.permissions": "权限",
++    "plugins.platform.runtime": "运行模式",
++    "plugins.platformStatus.running": "运行中",
++    "plugins.platformStatus.stopped": "已停止",
++    "plugins.platformStatus.error": "错误",
++    "plugins.platform.installed": "平台插件已安装。",
++    "plugins.platform.removed": "平台插件已移除。",
++    "plugins.platform.enabled": "平台插件已启用。",
++    "plugins.platform.disabled": "平台插件已禁用。",
+     "config.source": "来源",
+     "config.examples": "示例",
+     "config.name": "名称",
 diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
-index ea8be946..234e9269 100644
+index ea8be946..9fba2f43 100644
 --- a/lib/i18n/messages/zh-TW.ts
 +++ b/lib/i18n/messages/zh-TW.ts
 @@ -82,6 +82,13 @@ export const zhTWLocale: LocalePlugin = {
@@ -1390,6 +2283,30 @@ index ea8be946..234e9269 100644
      "auth.prompt": "登入後繼續使用",
      "auth.password": "密碼",
      "auth.showPassword": "顯示密碼",
+@@ -117,6 +124,23 @@ export const zhTWLocale: LocalePlugin = {
+     "plugins.status.disabled": "已停用",
+     "plugins.diagnostic": "1 則診斷",
+     "plugins.diagnostics": "{count} 則診斷",
++    "plugins.scope.platform": "平台",
++    "plugins.panels.menu": "外掛",
++    "plugins.platform.badge": "平台外掛",
++    "plugins.platform.installHint": "安裝 Pi Desktop 平台外掛（package.json 含 PiDesktop 標記），註冊到 ~/.pi-desktop/plugins.json。",
++    "plugins.pi.installHint": "如果是 Pi Desktop 平台外掛，請在上方改選「平台」。",
++    "plugins.platform.unavailable": "目前視窗的 Pi Desktop 外掛宿主無法使用。",
++    "plugins.platform.id": "外掛 ID",
++    "plugins.platform.slots": "槽位",
++    "plugins.platform.permissions": "權限",
++    "plugins.platform.runtime": "執行模式",
++    "plugins.platformStatus.running": "執行中",
++    "plugins.platformStatus.stopped": "已停止",
++    "plugins.platformStatus.error": "錯誤",
++    "plugins.platform.installed": "平台外掛已安裝。",
++    "plugins.platform.removed": "平台外掛已移除。",
++    "plugins.platform.enabled": "平台外掛已啟用。",
++    "plugins.platform.disabled": "平台外掛已停用。",
+     "config.source": "來源",
+     "config.examples": "範例",
+     "config.name": "名稱",
 diff --git a/lib/plugin-host-bridge.ts b/lib/plugin-host-bridge.ts
 new file mode 100644
 index 00000000..828b8200
@@ -1481,12 +2398,89 @@ index 00000000..828b8200
 +export function isPluginId(value: string): boolean {
 +  return /^[A-Za-z0-9@._-]+$/.test(value) && !value.includes("..") && value.length <= 214;
 +}
+diff --git a/lib/plugin-registry.test.mjs b/lib/plugin-registry.test.mjs
+new file mode 100644
+index 00000000..8af95ba8
+--- /dev/null
++++ b/lib/plugin-registry.test.mjs
+@@ -0,0 +1,71 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { createJiti } from "jiti";
++
++const jiti = createJiti(import.meta.url, { tsconfigPaths: true });
++const registry = await jiti.import("./plugin-registry.ts");
++
++const baseItems = [
++  {
++    id: "demo-panel",
++    name: "@scope/demo-panel",
++    version: "1.0.0",
++    description: null,
++    slots: ["panel"],
++    settings: null,
++    runtime: "inprocess",
++    mode: "inprocess",
++    enabled: true,
++    status: "running",
++    permissions: [],
++  },
++  {
++    id: "demo-settings",
++    name: "@scope/demo-settings",
++    version: "1.0.0",
++    description: null,
++    slots: ["settings"],
++    settings: { title: "Demo", fields: [] },
++    runtime: "auto",
++    mode: "isolated",
++    enabled: true,
++    status: "running",
++    permissions: [],
++  },
++  {
++    id: "demo-disabled",
++    name: "@scope/demo-disabled",
++    version: "1.0.0",
++    description: null,
++    slots: ["panel"],
++    settings: null,
++    runtime: "auto",
++    mode: "inprocess",
++    enabled: false,
++    status: "stopped",
++    permissions: [],
++  },
++];
++
++test("TC-F012/F013 关闭插件面板后仍可在可重开清单中，reopen 恢复标签页", () => {
++  registry.setPluginList(baseItems);
++  assert.deepEqual(registry.getPluginPanelTabs().map((tab) => tab.pluginId), ["demo-panel"]);
++  assert.deepEqual(registry.getAvailablePluginPanelTabs().map((tab) => tab.pluginId), ["demo-panel"]);
++
++  registry.closePluginPanelTab("demo-panel");
++  assert.deepEqual(registry.getPluginPanelTabs(), []);
++  assert.deepEqual(registry.getClosedPluginPanelIds(), ["demo-panel"]);
++  assert.deepEqual(registry.getAvailablePluginPanelTabs().map((tab) => tab.pluginId), ["demo-panel"]);
++
++  registry.reopenPluginPanelTab("demo-panel");
++  assert.deepEqual(registry.getPluginPanelTabs().map((tab) => tab.pluginId), ["demo-panel"]);
++  assert.deepEqual(registry.getClosedPluginPanelIds(), []);
++});
++
++test("TC-F014 禁用或未声明 panel 槽的插件不出现在可重开清单（无空入口）", () => {
++  registry.setPluginList(baseItems);
++  const ids = registry.getAvailablePluginPanelTabs().map((tab) => tab.pluginId);
++  assert.deepEqual(ids, ["demo-panel"]);
++  registry.setPluginList([]);
++  assert.deepEqual(registry.getAvailablePluginPanelTabs(), []);
++});
 diff --git a/lib/plugin-registry.ts b/lib/plugin-registry.ts
 new file mode 100644
-index 00000000..9d454210
+index 00000000..d65f9541
 --- /dev/null
 +++ b/lib/plugin-registry.ts
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,245 @@
 +/**
 + * Pi Desktop plugin registry (plugin-platform, requirement 014).
 + *
@@ -1557,6 +2551,7 @@ index 00000000..9d454210
 +type Listener = () => void;
 +
 +let items: readonly PluginListItem[] = [];
++let availablePanelTabs: readonly PluginPanelTab[] = [];
 +let panelTabs: readonly PluginPanelTab[] = [];
 +let settingsSections: readonly PluginSettingsSection[] = [];
 +const listeners = new Set<Listener>();
@@ -1577,13 +2572,14 @@ index 00000000..9d454210
 +
 +function apply(next: readonly PluginListItem[], options?: { loaded?: boolean }): void {
 +  items = next;
-+  panelTabs = next
-+    .filter((item) => item.enabled && item.slots.includes("panel") && !closedTabs.has(item.id))
++  availablePanelTabs = next
++    .filter((item) => item.enabled && item.slots.includes("panel"))
 +    .map((item) => ({
 +      id: `${PLUGIN_TAB_PREFIX}${item.id}`,
 +      pluginId: item.id,
 +      label: item.name,
 +    }));
++  panelTabs = availablePanelTabs.filter((tab) => !closedTabs.has(tab.pluginId));
 +  settingsSections = next
 +    .filter((item) => item.enabled && item.settings !== null)
 +    .map((item) => ({
@@ -1599,7 +2595,7 @@ index 00000000..9d454210
 +  changed();
 +}
 +
-+function isPluginListItem(value: unknown): value is PluginListItem {
++export function isPluginListItem(value: unknown): value is PluginListItem {
 +  if (value === null || typeof value !== "object") return false;
 +  const item = value as Partial<PluginListItem>;
 +  return typeof item.id === "string"
@@ -1677,11 +2673,27 @@ index 00000000..9d454210
 +  return panelTabs;
 +}
 +
-+/** Close one plugin's panel tab for this page; the panel opens again after a reload. */
++/** Every enabled plugin that declared the `panel` slot, including tabs closed for this page. */
++export function getAvailablePluginPanelTabs(): readonly PluginPanelTab[] {
++  return availablePanelTabs;
++}
++
++/** The plugin ids whose panel tab is closed for this page. */
++export function getClosedPluginPanelIds(): readonly string[] {
++  return [...closedTabs];
++}
++
++/** Close one plugin's panel tab for this page; the panel opens again after a reload or from the menu. */
 +export function closePluginPanelTab(pluginId: string): void {
 +  if (closedTabs.has(pluginId)) return;
 +  closedTabs.add(pluginId);
 +  // Rebuild from the current list so the derived arrays stay the single source of truth.
++  apply(items);
++}
++
++/** Reopen a plugin's panel tab after the person closed it, or select it again when still open. */
++export function reopenPluginPanelTab(pluginId: string): void {
++  if (!closedTabs.delete(pluginId)) return;
 +  apply(items);
 +}
 +
