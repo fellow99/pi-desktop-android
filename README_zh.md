@@ -15,7 +15,7 @@
 | --- | --- |
 | 版别 | **Android Edition**（`pi-desktop-android`） |
 | 应用显示名 / 应用 ID | **Pi Desktop** / `top.fellow99.pi.PiDesktopAndroid`（2026-10-24 定稿；显示名与 `pi-desktop` / `…Ark` 品牌口径一致，仅包名带 Android） |
-| 版本 / versionCode | **`0.27.0` / `2700`**（载荷 `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`，归档 78.1 MiB；本地构建 debug APK 504,564,553 B / release 未签名 APK 494,225,783 B；**已在 Redroid Android 14 arm64 容器验证**：启动、DeepSeek Key、沙箱工作区、文本对话、图片分析（红圆识别）、HTML 导出、终端 PTY supported；`aapt` versionCode 2700 / versionName 0.27.0；runtime/pty/cli 锁值门禁通过 —— 详见父工程 `logs/20270101-1/TEST_REPORT.md`） |
+| 版本 / versionCode | **`0.27.1` / `2701`**（基于 0.27.0 基线的补丁版本：插件平台第二轮 + Windows npm 安装修复）（载荷 `pi-web 0.27.0` / `pi 1.12.0` / `next 16.5.1`，归档 78.1 MiB；本地构建 debug APK 504,564,553 B / release 未签名 APK 494,225,783 B；**已在 Redroid Android 14 arm64 容器验证**：启动、DeepSeek Key、沙箱工作区、文本对话、图片分析（红圆识别）、HTML 导出、终端 PTY supported；`aapt` versionCode 2700 / versionName 0.27.0；runtime/pty/cli 锁值门禁通过 —— 详见父工程 `logs/20270101-1/TEST_REPORT.md`） |
 | 上游基线 | `pi` **v1.12.0** + `pi-web` **v0.27.0**（`patches/v0.27.0/` 下 6 条幂等可反向补丁；会话导出守卫已在 v0.26.1 退役，因上游 pi-web #2311 删除了 CLI-spawn 导出路径） |
 | 后端 | `io.github.fellow99:node-bridge` **0.2.0**（JNI 直调宿主桥）+ **投放制** aosp-node-runtime 引擎 `libnode.so` **v26.13.0**（`--with-intl=small-icu`，见下方「引擎说明」），进程内 `dlopen` + `node::Start` |
 | 前端 | 系统 WebView 加载 `http://127.0.0.1:<随机端口>/`（同源 HTTP + SSE；loopback 即安全上下文） |
